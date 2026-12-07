@@ -35,7 +35,7 @@ export function toast(msg, kind = 'info', action = null) {
 export function modal(title, build) {
   const prevFocus = document.activeElement;
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); prevFocus?.focus?.(); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.overlay')].pop() === overlay) close(); };
   const body = h('div', { class: 'modal-body' });
   const overlay = h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } },
     h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },

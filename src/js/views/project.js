@@ -57,9 +57,10 @@ function linksCard(ctx, p) {
   const { app } = ctx;
   const links = Array.isArray(p.links) ? p.links : [];
   const rows = [];
-  if (p.github_repo) rows.push(h('div', { class: 'row' }, '🐙 ', h('a', { href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo)));
+  const unlink = (field, what) => h('button', { class: 'icon-btn', title: `${what} entfernen`, 'aria-label': `${what} entfernen`, onclick: async () => { await app.actions.updateProject(p.id, { [field]: null }); await app.reload(); toast(`${what} entfernt`, 'ok'); } }, '✕');
+  if (p.github_repo) rows.push(h('div', { class: 'row' }, '🐙 ', h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), unlink('github_repo', 'GitHub-Verknüpfung')));
   if (p.pc_folder) rows.push(h('div', { class: 'row' }, '📁 ', h('span', { class: 'kbd grow' }, p.pc_folder),
-    h('button', { class: 'ghost', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, 'Kopieren')));
+    h('button', { class: 'ghost', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, 'Kopieren'), unlink('pc_folder', 'Ordner')));
   for (const [i, l] of links.entries()) {
     const u = safeUrl(l.url);
     if (!u) continue;

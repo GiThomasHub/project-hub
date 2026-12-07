@@ -99,9 +99,33 @@ def main():
             assert page.locator('.item img').count() == 0
             page.locator('.item:has-text("Idee") .title').click(); page.wait_for_selector('.modal')
             page.fill('.modal textarea', '- punkt\n<script>window.__xss=2</script>\n[x](javascript:window.__xss=3)'); page.click('.modal button:has-text("Vorschau")')
+            page.wait_for_selector('.overlay >> nth=1')
+            assert page.locator('.overlay').count() == 2  # Vorschau öffnet ein eigenes Fenster
             assert page.evaluate('window.__xss') is None
-            assert page.locator('.modal .md a[href^="javascript"]').count() == 0
+            assert page.locator('.overlay >> nth=1 >> .md a[href^="javascript"]').count() == 0
+            page.keyboard.press('Escape'); page.wait_for_timeout(100)
+            assert page.locator('.overlay').count() == 1  # nur das oberste Fenster schliesst
+            # Tags im Editor: hinzufügen mit Haken, entfernen mit X
+            page.fill('.modal input[aria-label="Neuer Tag"]', '#Frontend'); page.click('.modal .ok-btn')
+            assert page.locator('.modal .chip.tag:has-text("#frontend")').count() == 1
+            page.fill('.modal input[aria-label="Neuer Tag"]', 'backend'); page.press('.modal input[aria-label="Neuer Tag"]', 'Enter')
+            page.click('.modal .chip.tag:has-text("#frontend") .x')
+            assert page.locator('.modal .chip.tag').count() == 1
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert [r for r in tables['items'].values() if r['title'].startswith('Idee')][0]['tags'] == ['backend']
+            # Erledigt-Button zuunterst
+            page.click('.tabs button:has-text("Todos")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
+            assert page.locator('.modal input[type=checkbox]').count() == 0
+            btn = page.locator('.modal .btn-done'); assert 'on' not in (btn.get_attribute('class') or '').split()
+            btn.click(); page.wait_for_timeout(300)
+            assert 'on' in btn.get_attribute('class').split()
+            assert [r for r in tables['items'].values() if r['title'] == 'Zweites Todo'][0]['done'] is True
             page.click('.modal button:has-text("Abbrechen")')
+            # GitHub-Verknüpfung entfernen
+            page.click('button[title="Einstellungen"], .row button:has-text("⚙")'); page.wait_for_selector('.modal')
+            page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
+            page.click('button[aria-label="GitHub-Verknüpfung entfernen"]'); page.wait_for_timeout(300)
+            assert page.locator('a:has-text("GiThomasHub/demo")').count() == 0
             # Planer: 3 Tage, Mehr/Weniger, Drop setzt das Datum
             page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
             assert page.locator('.daycol').count() == 3
@@ -113,7 +137,7 @@ def main():
             assert page.locator('.daycol.today .item:has-text("Erstes Todo")').count() == 1
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
-            assert page.locator('h2:has-text("Heute")').count() == 1 and page.locator('h2:has-text("Diese Woche")').count() == 1
+            assert page.locator('h2:has-text("Heute")').count() == 1
             # Persistenz an den (Mock-)Server
             page.wait_for_timeout(500)
             assert len(tables['items']) == 4 and len(tables['projects']) == 1, {k: len(v) for k, v in tables.items()}

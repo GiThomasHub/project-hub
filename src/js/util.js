@@ -65,3 +65,13 @@ export function safeUrl(u) {
 export function sortByKey(a, b) {
   return a.sort_key < b.sort_key ? -1 : a.sort_key > b.sort_key ? 1 : a.id < b.id ? -1 : 1;
 }
+
+// Tag-Eingabe → bereinigte Liste: "#Front-End, backend" → ["front-end","backend"]
+export function parseTagInput(text) {
+  const out = [];
+  for (const raw of String(text ?? '').split(/[\s,;]+/)) {
+    const t = raw.replace(/^#+/, '').toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 30);
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
