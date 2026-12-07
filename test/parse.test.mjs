@@ -66,3 +66,11 @@ test('/notizen und /notiz sind gleichwertig', () => {
   assert.equal(p('Idee /notizen').title, 'Idee');
   assert.equal(p('Idee /notiz').kind, 'note');
 });
+
+import { parseTagInput } from '../src/js/util.js';
+test('Tag-Eingabe wird bereinigt', () => {
+  assert.deepEqual(parseTagInput('#Front-End, backend  #backend'), ['front-end', 'backend']);
+  assert.deepEqual(parseTagInput('  '), []);
+  assert.deepEqual(parseTagInput('a<b>c ä_ö'), ['abc', 'ä_ö']);
+  assert.equal(parseTagInput('x'.repeat(80))[0].length, 30);
+});

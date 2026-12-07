@@ -85,6 +85,13 @@ export function createApi({ url, key, storage = globalThis.localStorage, fetchFn
     } catch { return { ok: false, network: true, status: 0 }; }
   }
 
+  // Fehlertext mit Servermeldung (z. B. fehlende Spalte nach ausstehender Migration)
+  async function failText(r, prefix) {
+    let m = '';
+    try { m = String((await r.json())?.message || '').slice(0, 140); } catch { /* kein JSON */ }
+    return `${prefix} (${r.status})${m ? `: ${m}` : ''}`;
+  }
+
   async function select(path) {
     const r = await authed(`/rest/v1/${path}`);
     if (!r.ok) throw new Error(`Abfrage fehlgeschlagen (${r.status})`);
@@ -92,11 +99,11 @@ export function createApi({ url, key, storage = globalThis.localStorage, fetchFn
   }
   async function patch(path, body) {
     const r = await authed(`/rest/v1/${path}`, { method: 'PATCH', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(body) });
-    if (!r.ok) throw new Error(`Speichern fehlgeschlagen (${r.status})`);
+    if (!r.ok) throw new Error(await failText(r, 'Speichern fehlgeschlagen'));
   }
   async function upsertSingle(table, row, conflict) {
     const r = await authed(`/rest/v1/${table}?on_conflict=${conflict}`, { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row) });
-    if (!r.ok) throw new Error(`Speichern fehlgeschlagen (${r.status})`);
+    if (!r.ok) throw new Error(await failText(r, 'Speichern fehlgeschlagen'));
   }
 
   async function fn(name, body) {

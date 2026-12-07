@@ -1,5 +1,5 @@
 import { h, modal, field, toast, confirmDialog, colorClass } from './ui.js';
-import { formatDue, dueBucket, formatBytes, uuid, esc } from './util.js';
+import { formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { itemMailText, sendByEmail } from './mail.js';
 import { todosToMarkdown } from './export.js';
@@ -64,6 +64,29 @@ export function fromLocalInputs(d, t) {
   return Number.isNaN(dt.getTime()) ? { due_at: null, due_has_time: false } : { due_at: dt.toISOString(), due_has_time: !!t };
 }
 
+// Tags im Editor: Chips mit X zum Entfernen, Eingabefeld mit Haken (oder Enter) zum Anlegen, Vorschläge aus bestehenden Tags
+export function tagEditor(initial, known) {
+  let tags = [...initial];
+  const chips = h('div', { class: 'chips' });
+  const hints = h('div', { class: 'chips' });
+  const input = h('input', { placeholder: '#neuer-tag', maxlength: 30, 'aria-label': 'Neuer Tag', autocapitalize: 'none', autocomplete: 'off',
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(); } } });
+  const ok = h('button', { type: 'button', class: 'ok-btn', title: 'Tag hinzufügen', 'aria-label': 'Tag hinzufügen', onclick: () => commit() }, '✓');
+  function commit() {
+    const add = parseTagInput(input.value);
+    if (add.length) tags = [...new Set([...tags, ...add])].slice(0, 20);
+    input.value = ''; render();
+  }
+  function render() {
+    chips.replaceChildren(...tags.map((t) => h('span', { class: 'chip tag' }, `#${t}`,
+      h('button', { type: 'button', class: 'x', 'aria-label': `Tag ${t} entfernen`, title: 'Entfernen', onclick: () => { tags = tags.filter((x) => x !== t); render(); } }, '✕'))));
+    const rest = known.filter((t) => !tags.includes(t));
+    hints.replaceChildren(...rest.map((t) => h('button', { type: 'button', class: 'chip', title: 'Hinzufügen', onclick: () => { tags = [...tags, t].slice(0, 20); render(); } }, `+ #${t}`)));
+  }
+  render();
+  return { el: h('div', null, chips, h('div', { class: 'inputrow' }, input, ok), hints), get() { commit(); return tags; } };
+}
+
 export function openItemEditor(ctx, id) {
   const { app } = ctx;
   const it = app.S.items.find((x) => x.id === id);
@@ -73,8 +96,7 @@ export function openItemEditor(ctx, id) {
     const title = h('input', { value: it.title, maxlength: 500 });
     const text = h('textarea', { rows: 8, maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
     text.value = it.body;
-    const preview = h('div', { class: 'md card' });
-    const showPreview = () => { preview.replaceChildren(); preview.append(mdBox(text.value)); };
+    const showPreview = () => modal('Vorschau', (b) => b.append(text.value.trim() ? mdBox(text.value) : h('p', { class: 'muted' }, 'Kein Text.')));
     const kind = h('select', null, h('option', { value: 'todo' }, 'Todo'), h('option', { value: 'note' }, 'Notiz'));
     kind.value = it.kind;
     const proj = h('select', null, h('option', { value: '' }, '🔒 Privat (kein Projekt)'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
@@ -82,27 +104,27 @@ export function openItemEditor(ctx, id) {
     const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
     const prio = h('select', null, h('option', { value: '0' }, 'Normal'), h('option', { value: '1' }, 'Wichtig'), h('option', { value: '2' }, 'Dringend'));
     prio.value = String(it.priority || 0);
-    const tags = h('input', { value: (it.tags || []).join(' '), placeholder: 'tag1 tag2 (frei wählbar)' });
     const known = [...new Set(app.S.items.filter((x) => x.project_id === it.project_id).flatMap((x) => x.tags || []))].sort().slice(0, 20);
-    const tagHints = h('div', { class: 'chips' }, known.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => {
-      const cur = tags.value.split(/[\s,]+/).filter(Boolean);
-      tags.value = (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]).join(' ');
-    } }, `#${t}`)));
+    const te = tagEditor(it.tags || [], known);
     const est = h('input', { type: 'number', min: 1, max: 10080, value: it.est_minutes ?? '', placeholder: 'Minuten' });
-    const done = h('input', { type: 'checkbox', checked: it.done || null });
+    let isDone = !!it.done;
+    const doneBtn = h('button', { type: 'button', class: `btn-done${isDone ? ' on' : ''}`, 'aria-pressed': String(isDone), onclick: async () => {
+      isDone = !isDone; doneBtn.classList.toggle('on', isDone); doneBtn.setAttribute('aria-pressed', String(isDone));
+      doneBtn.textContent = isDone ? '✓ Erledigt' : 'Erledigt';
+      await app.actions.updateItem(it.id, { done: isDone });
+    } }, isDone ? '✓ Erledigt' : 'Erledigt');
     const todoOnly = h('div', null,
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', time)),
-        h('div', { class: 'grow' }, field('Geschätzt', est))),
-      h('label', { class: 'row' }, done, 'Erledigt'));
-    const sync = () => { todoOnly.hidden = kind.value === 'note'; };
+        h('div', { class: 'grow' }, field('Geschätzt', est))));
+    const sync = () => { todoOnly.hidden = kind.value === 'note'; doneBtn.hidden = kind.value === 'note'; };
     kind.addEventListener('change', sync); sync();
 
     const save = async () => {
       const dd = fromLocalInputs(date.value, time.value);
       const patch = {
         kind: kind.value, title: title.value.trim(), body: text.value, project_id: proj.value || null, priority: +prio.value,
-        tags: tags.value.split(/[\s,]+/).map((x) => x.replace(/^#/, '').toLowerCase()).filter(Boolean).slice(0, 20),
-        est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null, done: done.checked, ...dd,
+        tags: te.get(),
+        est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null, done: kind.value === 'todo' && isDone, ...dd,
       };
       if (!patch.title && !patch.body) { toast('Titel oder Text fehlt', 'error'); return; }
       await app.actions.updateItem(it.id, patch);
@@ -113,13 +135,14 @@ export function openItemEditor(ctx, id) {
 
     body.append(
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
-      field('Text', text), h('div', { class: 'row' }, h('button', { onclick: showPreview }, 'Vorschau')), preview,
+      field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau')),
       todoOnly,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Priorität', prio)), h('div', { class: 'grow' }, field('Tags', tags), tagHints)),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Priorität', prio)), h('div', { class: 'grow' }, h('div', { class: 'field' }, h('span', null, 'Tags'), te.el))),
       attachmentsBlock(ctx, { item_id: it.id }),
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { onclick: mail }, '✉ Per E-Mail senden')),
-        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))));
+        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
+      doneBtn);
   });
 }
 

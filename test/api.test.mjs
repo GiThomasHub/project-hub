@@ -40,3 +40,10 @@ test('Ohne Session: 401 statt Anfrage', async () => {
   const api = createApi({ url: 'u', key: 'k', storage: mem(), fetchFn: async () => { throw new Error('darf nicht aufgerufen werden'); } });
   assert.deepEqual(await api.pull('items', null, 10), { ok: false, status: 401 });
 });
+
+test('Fehler beim Speichern enthalten die Servermeldung', async () => {
+  const st = mem();
+  st.setItem('ph.session', JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_at: Date.now() + 3600000, user: null }));
+  const api = createApi({ url: 'u', key: 'k', storage: st, fetchFn: async () => new Response(JSON.stringify({ message: "Could not find the 'hidden' column" }), { status: 400 }) });
+  await assert.rejects(api.patch('github_repos?x=1', { hidden: true }), /\(400\): Could not find the 'hidden' column/);
+});
