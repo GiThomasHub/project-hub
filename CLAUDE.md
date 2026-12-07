@@ -13,4 +13,4 @@
 - `test/`: Tests mit `node --test`.
 
 ## Tests
-- `node --test test/` und `node --check` für alle JS-Dateien vor jedem PR.
+- `node --test test/*.test.mjs` und `node --check` für alle JS-Dateien vor jedem PR.

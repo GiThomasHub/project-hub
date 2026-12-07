@@ -1,7 +1,7 @@
 ## Was ändert sich?
 
 ## Wie getestet?
-- [ ] `node --test test/`
+- [ ] `node --test test/*.test.mjs`
 - [ ] `node --check` auf geänderten JS-Dateien
 - [ ] RLS-Tests (falls Schema betroffen)
 
