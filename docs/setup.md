@@ -1,0 +1,47 @@
+# Einrichtung
+
+Einmalig, ca. 20 Minuten. Befehle für Windows PowerShell oder WSL (gleich).
+
+## 1. Supabase-Projekt
+1. Auf supabase.com ein **eigenes** Projekt anlegen (Region Zürich/Frankfurt, starkes DB-Passwort im Passwortmanager).
+2. **Authentication → Providers → Email**: «Enable Sign Ups» **ausschalten** (Registrierung nur auf Einladung). «Confirm email» an.
+3. **Authentication → URL Configuration**: Site URL und Redirect URL = `https://<dein-user>.github.io/project-hub/` (und optional `http://localhost:8765/` für lokale Tests).
+4. **Authentication → Users → Invite user**: eigene Adresse und weitere Nutzer einladen. Nur eingeladene Adressen erhalten einen Anmelde-Link.
+5. Vault ist standardmässig aktiv (Database → Extensions → `supabase_vault`, falls nicht).
+
+## 2. Datenbank
+Mit der Supabase-CLI (`npm i -g supabase` oder `scoop install supabase`):
+```
+supabase login
+supabase link --project-ref <ref>
+supabase db push
+```
+Oder den Inhalt von `supabase/migrations/20261207000000_project_hub.sql` im SQL-Editor ausführen.
+
+Prüfen (SQL-Editor): Alle Tabellen in `public` haben «RLS enabled». Die Tests unter `supabase/tests/rls.sql` laufen in CI.
+
+## 3. Edge Functions
+```
+supabase secrets set ALLOWED_ORIGIN=https://<dein-user>.github.io
+supabase functions deploy keys llm github-sync github-push-todo
+```
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` und `SUPABASE_SERVICE_ROLE_KEY` setzt Supabase automatisch. Der Service-Key bleibt serverseitig und darf nie ins Repo oder Frontend.
+
+## 4. Frontend konfigurieren
+In `src/config.js` eintragen: Project-URL und **Publishable Key** (Dashboard → Settings → API Keys, beginnt mit `sb_publishable_`). Dieser Key ist öffentlich vorgesehen; den Schutz übernimmt RLS. Per Pull Request committen.
+
+## 5. GitHub Pages
+Repo → Settings → Pages → Source: **GitHub Actions**. Nach dem Merge auf `main` veröffentlicht der Workflow «Deploy» den Ordner `src/`.
+
+Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die veröffentlichte Seite ist auch dann öffentlich erreichbar. Deshalb steht kein Geheimnis im Code, und Daten liegen nur in Supabase hinter Login.
+
+## 6. In der App (Einstellungen)
+- **Claude-API-Key** (console.anthropic.com) speichern. Er wird im Vault verschlüsselt und nie zurückgegeben. Monatsbudget setzen.
+- **GitHub-Token** (fine-grained, nur gewünschte Repos): Contents R/W, Pull requests R/W, Metadata R. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
+
+## Betrieb
+- **Offline**: Änderungen werden lokal gespeichert und später gesendet. Anhänge brauchen eine Verbindung.
+- **Sync**: beim Öffnen, bei Fokus, bei Netzwechsel und alle 60 Sekunden.
+- **Datenschutz (revDSG)**: KI-Aktionen senden Titel und Texte des Projekts an die Claude-API (Anthropic, USA). Pro Projekt abschaltbar. Keine Personendaten Dritter oder Berufsgeheimnisse in Projekte mit aktivierter KI legen.
+- **Kosten**: Die angezeigten KI-Kosten sind Schätzungen. Preise stehen in `supabase/functions/_shared/llm_core.js` und müssen bei Preisänderungen angepasst werden.
+- **Lokaler Test**: `node --test test/*.test.mjs`; Browser-Smoke-Test: `python3 test/e2e/smoke.py` (Playwright).

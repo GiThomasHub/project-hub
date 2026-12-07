@@ -1,0 +1,67 @@
+// Kleine, abhängigkeitsfreie Helfer.
+export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : fallbackUuid());
+function fallbackUuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export const nowIso = () => new Date().toISOString();
+
+export function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function debounce(fn, ms) {
+  let t;
+  const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+  d.flush = (...a) => { clearTimeout(t); fn(...a); };
+  return d;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+export const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+export function formatDue(iso, hasTime, now = new Date()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
+  let label;
+  if (diff === 0) label = 'Heute';
+  else if (diff === 1) label = 'Morgen';
+  else if (diff === -1) label = 'Gestern';
+  else if (diff > 1 && diff < 7) label = WD[d.getDay()];
+  else label = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear() === now.getFullYear() ? '' : d.getFullYear()}`;
+  return hasTime ? `${label} ${pad(d.getHours())}:${pad(d.getMinutes())}` : label;
+}
+
+// 'overdue' | 'today' | 'soon' (<7 Tage) | 'later' | 'none'
+export function dueBucket(iso, now = new Date()) {
+  if (!iso) return 'none';
+  const diff = Math.round((startOfDay(new Date(iso)) - startOfDay(now)) / 86400000);
+  if (diff < 0) return 'overdue';
+  if (diff === 0) return 'today';
+  return diff < 7 ? 'soon' : 'later';
+}
+
+export function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1048576) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1048576).toFixed(1)} MB`;
+}
+
+// Nur http(s)-URLs zulassen
+export function safeUrl(u) {
+  try {
+    const x = new URL(String(u).trim());
+    return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null;
+  } catch { return null; }
+}
+
+export function sortByKey(a, b) {
+  return a.sort_key < b.sort_key ? -1 : a.sort_key > b.sort_key ? 1 : a.id < b.id ? -1 : 1;
+}

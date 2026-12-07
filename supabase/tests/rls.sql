@@ -1,0 +1,88 @@
+-- RLS-Negativtests. Ausführen gegen eine frische Supabase-DB (supabase start):
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
+-- Läuft in einer Transaktion und rollt am Ende zurück.
+begin;
+
+insert into auth.users (id, instance_id, aud, role, email)
+values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@test.invalid'),
+       ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'b@test.invalid');
+
+create or replace function pg_temp.as_user(u uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+create or replace function pg_temp.expect_fail(sql text, what text) returns void language plpgsql as $$
+begin
+  begin
+    execute sql;
+  exception when others then
+    return;  -- erwartet
+  end;
+  raise exception 'ERWARTETER FEHLER BLIEB AUS: %', what;
+end $$;
+
+grant execute on function pg_temp.as_user(uuid), pg_temp.expect_fail(text, text) to public;
+
+-- Benutzer A legt Daten an
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into public.projects (id, name) values ('10000000-0000-0000-0000-000000000001', 'A-Projekt');
+insert into public.items (id, project_id, title, kind) values
+  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'A-Todo', 'todo');
+
+-- Benutzer B sieht nichts von A
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ begin
+  if (select count(*) from public.projects) <> 0 then raise exception 'B sieht Projekte von A'; end if;
+  if (select count(*) from public.items) <> 0 then raise exception 'B sieht Items von A'; end if;
+end $$;
+
+-- B darf nicht in A-Projekt schreiben (FK-Check) und nicht als A einfügen
+select pg_temp.expect_fail($q$insert into public.items (id, project_id, title) values ('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','Einschleusen')$q$, 'fremdes project_id');
+select pg_temp.expect_fail($q$insert into public.items (id, user_id, title) values ('20000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a1','Als A')$q$, 'user_id fälschen');
+
+-- Upsert mit fremder ID darf die A-Zeile nicht übernehmen
+select pg_temp.expect_fail($q$insert into public.items (id, title, updated_at) values ('20000000-0000-0000-0000-000000000001','übernommen', now() + interval '1 day') on conflict (id) do update set title = excluded.title$q$, 'Upsert-Kollision mit fremder ID');
+
+-- B kann A-Zeile weder ändern noch löschen (0 Zeilen betroffen)
+do $$ declare n int; begin
+  update public.items set title = 'gehackt' where id = '20000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count; if n <> 0 then raise exception 'B änderte A-Item'; end if;
+  delete from public.items where id = '20000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count; if n <> 0 then raise exception 'B löschte A-Item'; end if;
+end $$;
+
+-- Geheimnisse, Rate-Limits: Client hat keinen Schreib-/Lesezugriff
+select pg_temp.expect_fail($q$insert into public.user_secrets (user_id, name, vault_id, hint) values (auth.uid(), 'claude_api_key', gen_random_uuid(), '')$q$, 'secrets schreiben');
+select pg_temp.expect_fail($q$select * from public.rate_limits$q$, 'rate_limits lesen');
+select pg_temp.expect_fail($q$select public.svc_read_secret(auth.uid(), 'claude_api_key')$q$, 'read_secret als Client');
+select pg_temp.expect_fail($q$insert into public.llm_proposals (user_id, action, payload) values (auth.uid(), 'x', '{}')$q$, 'Vorschlag selbst anlegen');
+
+-- Soft Delete + LWW: veraltetes Update wird verworfen, user_id unveränderlich
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare t text; begin
+  update public.items set title = 'neu', updated_at = now() + interval '1 hour'
+    where id = '20000000-0000-0000-0000-000000000001';
+  update public.items set title = 'alt', updated_at = now() - interval '1 hour'
+    where id = '20000000-0000-0000-0000-000000000001';
+  select title into t from public.items where id = '20000000-0000-0000-0000-000000000001';
+  if t <> 'neu' then raise exception 'LWW verletzt: %', t; end if;
+end $$;
+
+-- Erledigt gewinnt gegen gleichzeitiges Wieder-Öffnen
+do $$ declare d boolean; begin
+  update public.items set done = true, updated_at = now() + interval '2 hour', done_at = now() + interval '2 hour'
+    where id = '20000000-0000-0000-0000-000000000001';
+  update public.items set done = false, updated_at = now() + interval '2 hour'
+    where id = '20000000-0000-0000-0000-000000000001';
+  select done into d from public.items where id = '20000000-0000-0000-0000-000000000001';
+  if not d then raise exception '"done gewinnt" verletzt'; end if;
+end $$;
+
+-- Check-Constraints
+select pg_temp.expect_fail($q$insert into public.items (id, title, kind, done) values (gen_random_uuid(), 'x', 'note', true)$q$, 'Notiz darf nicht erledigt sein');
+select pg_temp.expect_fail($q$insert into public.projects (id, name, github_repo) values (gen_random_uuid(), 'x', 'https://evil')$q$, 'github_repo Format');
+
+rollback;
+select 'rls.sql OK' as result;

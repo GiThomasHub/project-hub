@@ -1,0 +1,97 @@
+// Zentraler Zustand: lokale Daten, Auswahl, Aktionen. Alle Schreibzugriffe laufen über sync.mutate (Outbox).
+import { parseQuickAdd } from './parse.js';
+import { keyBetween } from './fracindex.js';
+import { uuid, sortByKey } from './util.js';
+
+export function createState({ sync, store, api }) {
+  const S = { projects: [], items: [], attachments: [], settings: null, status: { state: 'idle' }, listeners: new Set() };
+  const notify = () => S.listeners.forEach((f) => f());
+  const sub = (f) => { S.listeners.add(f); return () => S.listeners.delete(f); };
+
+  async function reload() {
+    S.projects = (await store.getAll('projects')).filter((p) => !p.deleted_at).sort(sortByKey);
+    S.items = (await store.getAll('items')).filter((i) => !i.deleted_at);
+    S.attachments = (await store.getAll('attachments')).filter((a) => !a.deleted_at);
+    notify();
+  }
+
+  const projectById = (id) => S.projects.find((p) => p.id === id);
+  const itemsOf = (projectId, kind) => S.items.filter((i) => i.project_id === projectId && (!kind || i.kind === kind)).sort(sortByKey);
+  const attachmentsOf = (itemId) => S.attachments.filter((a) => a.item_id === itemId);
+  const projectAttachments = (pid) => S.attachments.filter((a) => a.project_id === pid && !a.item_id);
+
+  // Neuen Schlüssel ans Ende einer Liste (bzw. an gewünschte Position, wenn Nachbarn bekannt)
+  function lastKey(list) { return list.length ? keyBetween(list[list.length - 1].sort_key, null) : keyBetween(null, null); }
+  function keyBetweenIds(list, beforeId, afterId) {
+    const a = beforeId ? list.find((x) => x.id === beforeId)?.sort_key : null;
+    const b = afterId ? list.find((x) => x.id === afterId)?.sort_key : null;
+    return keyBetween(a ?? null, b ?? null);
+  }
+
+  const actions = {
+    async createProject(fields) {
+      const id = uuid();
+      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
+    },
+    updateProject: (id, patch) => sync.mutate('projects', { id, ...patch }),
+    async deleteProject(id) {
+      const now = new Date().toISOString();
+      for (const it of S.items.filter((i) => i.project_id === id)) await sync.mutate('items', { id: it.id, deleted_at: now });
+      await sync.mutate('projects', { id, deleted_at: now });
+      await reload();
+    },
+    async createItem(fields) {
+      const kind = fields.kind || 'todo';
+      const list = S.items.filter((i) => i.project_id === (fields.project_id ?? null) && i.kind === kind);
+      const row = { id: uuid(), kind, title: '', body: '', done: false, priority: 0, tags: [], project_id: null, due_at: null, due_has_time: false, plan_day: null, est_minutes: null, ...fields, sort_key: lastKey(list.sort(sortByKey)) };
+      if (kind === 'note') { row.done = false; row.due_at = null; row.due_has_time = false; }
+      const saved = await sync.mutate('items', row);
+      await reload();
+      return saved;
+    },
+    async updateItem(id, patch) {
+      const cur = S.items.find((i) => i.id === id);
+      const p = { ...patch };
+      if ((patch.kind || cur?.kind) === 'note') { p.done = false; p.due_at = null; p.due_has_time = false; }
+      const r = await sync.mutate('items', { id, ...p });
+      await reload();
+      return r;
+    },
+    toggleDone: (id, done) => actions.updateItem(id, { done }),
+    async deleteItem(id) { await sync.mutate('items', { id, deleted_at: new Date().toISOString() }); await reload(); },
+    async moveItem(id, { before, after, list, ...patch }) {
+      const sort_key = keyBetweenIds(list || [], before, after);
+      return actions.updateItem(id, { ...patch, sort_key });
+    },
+    async addQuick(text, defaultProjectId = null) {
+      const p = parseQuickAdd(text);
+      if (!p.title) return { error: 'Titel fehlt' };
+      let project_id = defaultProjectId;
+      let note;
+      if (p.project) {
+        const q = p.project.toLowerCase();
+        const m = S.projects.find((x) => x.name.toLowerCase() === q) || S.projects.find((x) => x.name.toLowerCase().startsWith(q));
+        if (m) project_id = m.id; else note = `Projekt «${p.project}» nicht gefunden, als privat erfasst`;
+      }
+      const item = await actions.createItem({
+        kind: p.kind, title: p.title, project_id, tags: p.tags, priority: p.priority,
+        due_at: p.due ? p.due.toISOString() : null, due_has_time: p.hasTime, est_minutes: p.estMinutes,
+      });
+      return { item, note };
+    },
+    async saveSettings(patch) {
+      S.settings = { ...(S.settings || {}), ...patch };
+      await api.upsertSingle('user_settings', { ...S.settings, user_id: api.user.id, updated_at: new Date().toISOString() }, 'user_id');
+      notify();
+    },
+    async loadSettings() {
+      try {
+        const rows = await api.select('user_settings?select=*&limit=1');
+        S.settings = rows[0] || { llm_tier: 'balanced', llm_effort: 'medium', monthly_budget_usd: 10 };
+      } catch { S.settings = S.settings || { llm_tier: 'balanced', llm_effort: 'medium', monthly_budget_usd: 10 }; }
+      notify();
+    },
+  };
+
+  return { S, sub, notify, reload, actions, projectById, itemsOf, attachmentsOf, projectAttachments };
+}

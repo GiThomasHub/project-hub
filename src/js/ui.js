@@ -1,0 +1,64 @@
+// DOM-Helfer ohne innerHTML für Nutzerdaten (Ausnahme: renderMarkdown, das selbst maskiert).
+export function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k === 'html') el.innerHTML = v; // nur für bereits maskierten Inhalt
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  append(el, kids);
+  return el;
+}
+function append(el, kids) {
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+}
+export function mount(el, ...kids) { el.replaceChildren(); append(el, kids); return el; }
+
+let toastTimer;
+export function toast(msg, kind = 'info') {
+  let t = document.getElementById('toast');
+  if (!t) { t = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
+  t.className = `toast show ${kind}`;
+  t.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'error' ? 6000 : 2800);
+}
+
+export function modal(title, build) {
+  const prevFocus = document.activeElement;
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); prevFocus?.focus?.(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const body = h('div', { class: 'modal-body' });
+  const overlay = h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: 'modal-head' }, h('h2', null, title), h('button', { class: 'icon-btn', 'aria-label': 'Schliessen', onclick: close }, '✕')),
+      body));
+  document.body.append(overlay);
+  document.addEventListener('keydown', onKey);
+  build(body, close);
+  overlay.querySelector('input,textarea,select,button.primary')?.focus();
+  return close;
+}
+
+export function confirmDialog(text, okLabel = 'Löschen') {
+  return new Promise((resolve) => {
+    let done = false;
+    const close = modal('Bestätigen', (body, closeFn) => {
+      body.append(h('p', null, text), h('div', { class: 'row end' },
+        h('button', { onclick: () => { done = true; closeFn(); resolve(false); } }, 'Abbrechen'),
+        h('button', { class: 'primary danger', onclick: () => { done = true; closeFn(); resolve(true); } }, okLabel)));
+    });
+    void close; void done;
+  });
+}
+
+export const field = (label, input, hint) => h('label', { class: 'field' }, h('span', null, label), input, hint && h('small', null, hint));
+export const COLOR_COUNT = 12;
+export const colorClass = (i) => `c${((i % COLOR_COUNT) + COLOR_COUNT) % COLOR_COUNT}`;

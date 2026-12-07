@@ -1,0 +1,95 @@
+import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT } from '../ui.js';
+import { itemRow, mdBox, attachmentsBlock } from '../components.js';
+import { llmPanel } from './llm.js';
+import { projectMailText, sendByEmail } from '../mail.js';
+import { sortByKey, safeUrl } from '../util.js';
+import { enableDnd } from '../dnd.js';
+import { isRepoName } from '../validate.js';
+
+export function renderProject(root, ctx, id) {
+  const { app, api } = ctx;
+  const p = app.projectById(id);
+  if (!p) { mount(root, h('p', { class: 'empty' }, 'Projekt nicht gefunden.'), h('a', { href: '#/projects' }, '← Projekte')); return; }
+  const f = ctx.filters.project ||= {};
+  const tab = f[id] || 'todos';
+  const todos = app.itemsOf(id, 'todo');
+  const open = todos.filter((t) => !t.done).sort(sortByKey);
+  const done = todos.filter((t) => t.done);
+  const notes = app.itemsOf(id, 'note');
+
+  const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
+  const head = h('div', { class: 'row between' },
+    h('div', { class: 'row' }, h('span', { class: `dot ${colorClass(p.color)}` }), h('h1', null, p.name)),
+    h('div', { class: 'row' },
+      h('button', { onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉ Offene Todos senden'),
+      p.github_repo && h('button', { onclick: async (e) => {
+        e.target.disabled = true;
+        try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
+        catch (err) { toast(err.message, 'error'); } finally { e.target.disabled = false; }
+      } }, '⬆ todo.md als Draft-PR'),
+      h('button', { onclick: () => projectSettings(ctx, p) }, '⚙')));
+
+  let content;
+  if (tab === 'todos') {
+    content = [h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: true }))) : h('p', { class: 'empty' }, 'Keine offenen Todos. Oben im Eingabefeld erfassen.')),
+      done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t))))) : null];
+  } else if (tab === 'notes') {
+    content = [h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((n) => itemRow(ctx, n))) : h('p', { class: 'empty' }, 'Keine Notizen. Erfassen mit «Text /notiz».'))];
+  } else if (tab === 'files') {
+    content = [attachmentsBlock(ctx, { project_id: id })];
+  } else {
+    content = [llmPanel(ctx, p)];
+  }
+
+  mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
+    p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p),
+    h('div', { class: 'tabs' }, tabBtn('todos', `Todos (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')), ...content);
+
+  if (tab === 'todos') enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
+}
+
+function linksCard(ctx, p) {
+  const { app } = ctx;
+  const links = Array.isArray(p.links) ? p.links : [];
+  const rows = [];
+  if (p.github_repo) rows.push(h('div', { class: 'row' }, '🐙 ', h('a', { href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo)));
+  if (p.pc_folder) rows.push(h('div', { class: 'row' }, '📁 ', h('span', { class: 'kbd grow' }, p.pc_folder),
+    h('button', { class: 'ghost', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, 'Kopieren')));
+  for (const [i, l] of links.entries()) {
+    const u = safeUrl(l.url);
+    if (!u) continue;
+    rows.push(h('div', { class: 'row' }, '🔗 ', h('a', { class: 'grow', href: u, target: '_blank', rel: 'noopener noreferrer' }, l.title || u),
+      h('button', { class: 'icon-btn', 'aria-label': 'Link entfernen', onclick: async () => { await app.actions.updateProject(p.id, { links: links.filter((_, j) => j !== i) }); await app.reload(); } }, '✕')));
+  }
+  const url = h('input', { placeholder: 'https://…', type: 'url' }); const title = h('input', { placeholder: 'Titel (optional)', maxlength: 100 });
+  const add = h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('div', { class: 'grow' }, title), h('button', { onclick: async () => {
+    const u = safeUrl(url.value);
+    if (!u) return toast('Nur http(s)-Links erlaubt', 'error');
+    if (links.length >= 50) return toast('Maximal 50 Links', 'error');
+    await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
+  } }, '+ Link'));
+  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (⚙ Einstellungen).'), add);
+}
+
+function projectSettings(ctx, p) {
+  modal('Projekt-Einstellungen', (body, close) => {
+    const { app } = ctx;
+    const name = h('input', { value: p.name, maxlength: 200 });
+    const desc = h('textarea', { rows: 4, maxlength: 10000 }, p.description || ''); desc.value = p.description || '';
+    const repo = h('input', { value: p.github_repo || '', placeholder: 'owner/repo' });
+    const folder = h('input', { value: p.pc_folder || '', placeholder: 'C:\\Projekte\\name oder /home/user/projects/name', maxlength: 500 });
+    const status = h('select', null, ['active:Aktiv', 'paused:Pausiert', 'done:Abgeschlossen', 'archived:Archiviert'].map((s) => h('option', { value: s.split(':')[0] }, s.split(':')[1]))); status.value = p.status;
+    const color = h('select', null, [...Array(COLOR_COUNT)].map((_, i) => h('option', { value: i }, `Farbe ${i + 1}`))); color.value = String(p.color);
+    const optout = h('input', { type: 'checkbox', checked: p.llm_optout || null });
+    body.append(field('Name', name), field('Beschreibung', desc), field('GitHub-Repo', repo), field('PC-Ordner (nur Text)', folder),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Status', status)), h('div', { class: 'grow' }, field('Farbe', color))),
+      h('label', { class: 'row' }, optout, 'KI für dieses Projekt sperren (nichts wird an Anthropic gesendet)'),
+      h('div', { class: 'row between' }, h('button', { class: 'danger', onclick: async () => { if (await confirmDialog('Projekt samt allen Einträgen löschen?')) { await app.actions.deleteProject(p.id); close(); location.hash = '#/projects'; } } }, 'Projekt löschen'),
+        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: async () => {
+          if (!name.value.trim()) return toast('Name fehlt', 'error');
+          if (repo.value.trim() && !isRepoName(repo.value.trim())) return toast('Repo-Format: owner/name', 'error');
+          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, llm_optout: optout.checked });
+          await app.reload(); close();
+        } }, 'Speichern'))));
+  });
+}
