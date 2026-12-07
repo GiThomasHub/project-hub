@@ -58,6 +58,7 @@ export function createState({ sync, store, api }) {
       return r;
     },
     toggleDone: (id, done) => actions.updateItem(id, { done }),
+    async restoreItem(id) { await sync.mutate('items', { id, deleted_at: null }); await reload(); },
     async deleteItem(id) { await sync.mutate('items', { id, deleted_at: new Date().toISOString() }); await reload(); },
     async moveItem(id, { before, after, list, ...patch }) {
       const sort_key = keyBetweenIds(list || [], before, after);

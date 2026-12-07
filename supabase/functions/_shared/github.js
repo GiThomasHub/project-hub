@@ -14,6 +14,24 @@ export function b64decode(b64) {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
 
+export class GithubError extends Error {
+  constructor(status, method, path, detail) {
+    super(`github ${method} ${path}: ${status}`);
+    this.status = status; this.method = method; this.path = path; this.detail = detail;
+  }
+}
+
+// Verständlicher Text für den Nutzer (nie den Token oder interne Details ausgeben)
+export function explainGithubError(e) {
+  if (!(e instanceof GithubError)) return null;
+  const where = `${e.method} ${e.path}`;
+  const tail = e.detail ? ` («${e.detail}»)` : '';
+  if (e.status === 401) return 'GitHub lehnt den Token ab (ungültig oder abgelaufen). Bitte in den Einstellungen einen neuen Token speichern.';
+  if (e.status === 403 || e.status === 404) return `GitHub verweigert den Zugriff bei ${where}${tail}. Meist fehlt dem Token eine Berechtigung (Contents: Read and write, Pull requests: Read and write, Metadata: Read) oder das Repo ist nicht für den Token freigegeben.`;
+  if (e.status === 422) return `GitHub hat die Anfrage abgelehnt bei ${where}${tail}.`;
+  return `GitHub-Fehler ${e.status} bei ${where}${tail}.`;
+}
+
 export function makeGh(token, f = fetch) {
   const call = async (method, path, body) => {
     const r = await f(`${API}${path}`, {
@@ -25,7 +43,11 @@ export function makeGh(token, f = fetch) {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (r.status === 404) return { status: 404, data: null };
-    if (!r.ok) throw new Error(`github ${method} ${path.split('?')[0]}: ${r.status}`);
+    if (!r.ok) {
+      let msg = '';
+      try { msg = String((await r.json())?.message || '').slice(0, 160); } catch { /* kein JSON */ }
+      throw new GithubError(r.status, method, path.split('?')[0], msg);
+    }
     const t = await r.text();
     return { status: r.status, data: t ? JSON.parse(t) : null };
   };
@@ -33,7 +55,7 @@ export function makeGh(token, f = fetch) {
     async listRepos(maxPages = 3) {
       const all = [];
       for (let p = 1; p <= maxPages; p++) {
-        const { data } = await call('GET', `/user/repos?per_page=100&page=${p}&sort=pushed&affiliation=owner,collaborator,organization_member`);
+        const { data } = await call('GET', `/user/repos?per_page=100&page=${p}&sort=pushed&visibility=all&affiliation=owner,collaborator,organization_member`);
         all.push(...(data || []));
         if (!data || data.length < 100) break;
       }

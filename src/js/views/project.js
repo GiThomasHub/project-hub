@@ -1,5 +1,5 @@
 import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT } from '../ui.js';
-import { itemRow, mdBox, attachmentsBlock } from '../components.js';
+import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { llmPanel } from './llm.js';
 import { projectMailText, sendByEmail } from '../mail.js';
 import { sortByKey, safeUrl } from '../util.js';
@@ -12,16 +12,20 @@ export function renderProject(root, ctx, id) {
   if (!p) { mount(root, h('p', { class: 'empty' }, 'Projekt nicht gefunden.'), h('a', { href: '#/projects' }, '← Projekte')); return; }
   const f = ctx.filters.project ||= {};
   const tab = f[id] || 'todos';
-  const todos = app.itemsOf(id, 'todo');
+  const tf = (f[`tag:${id}`] ||= { tag: null });
+  const allTodos = app.itemsOf(id, 'todo');
+  const allNotes = app.itemsOf(id, 'note');
+  const todos = byTag(allTodos, tf.tag);
   const open = todos.filter((t) => !t.done).sort(sortByKey);
   const done = todos.filter((t) => t.done);
-  const notes = app.itemsOf(id, 'note');
+  const notes = byTag(allNotes, tf.tag);
 
   const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
   const head = h('div', { class: 'row between' },
     h('div', { class: 'row' }, h('span', { class: `dot ${colorClass(p.color)}` }), h('h1', null, p.name)),
     h('div', { class: 'row' },
-      h('button', { onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉ Offene Todos senden'),
+      h('button', { onclick: () => copyTodosDialog(todos, p.name) }, '📋 Kopieren'),
+      h('button', { onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉ Senden'),
       p.github_repo && h('button', { onclick: async (e) => {
         e.target.disabled = true;
         try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
@@ -43,7 +47,8 @@ export function renderProject(root, ctx, id) {
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
     p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p),
-    h('div', { class: 'tabs' }, tabBtn('todos', `Todos (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')), ...content);
+    h('div', { class: 'tabs' }, tabBtn('todos', `Todos (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
+    (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
   if (tab === 'todos') enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
 }

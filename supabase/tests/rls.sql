@@ -84,5 +84,18 @@ end $$;
 select pg_temp.expect_fail($q$insert into public.items (id, title, kind, done) values (gen_random_uuid(), 'x', 'note', true)$q$, 'Notiz darf nicht erledigt sein');
 select pg_temp.expect_fail($q$insert into public.projects (id, name, github_repo) values (gen_random_uuid(), 'x', 'https://evil')$q$, 'github_repo Format');
 
+-- Repos ausblenden: nur "hidden" der eigenen Zeile änderbar
+reset role;
+insert into public.github_repos (user_id, full_name, description) values ('00000000-0000-0000-0000-0000000000a1', 'a/repo', 'x');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+update public.github_repos set hidden = true where full_name = 'a/repo';
+do $$ begin if not (select hidden from public.github_repos where full_name = 'a/repo') then raise exception 'hidden nicht gesetzt'; end if; end $$;
+select pg_temp.expect_fail($q$update public.github_repos set description = 'gefälscht' where full_name = 'a/repo'$q$, 'andere Spalte ändern');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ declare n int; begin
+  update public.github_repos set hidden = false where full_name = 'a/repo';
+  get diagnostics n = row_count; if n <> 0 then raise exception 'B änderte A-Repo'; end if;
+end $$;
+
 rollback;
 select 'rls.sql OK' as result;

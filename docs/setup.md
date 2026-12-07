@@ -16,7 +16,7 @@ supabase login
 supabase link --project-ref <ref>
 supabase db push
 ```
-Oder den Inhalt von `supabase/migrations/20261207000000_project_hub.sql` im SQL-Editor ausführen.
+Oder die Dateien in `supabase/migrations/` der Reihe nach (nach Dateiname sortiert) im SQL-Editor ausführen. Bei Updates nur die neuen Dateien ausführen.
 
 Prüfen (SQL-Editor): Alle Tabellen in `public` haben «RLS enabled». Die Tests unter `supabase/tests/rls.sql` laufen in CI.
 
@@ -37,10 +37,11 @@ Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die ve
 
 ## 6. In der App (Einstellungen)
 - **Claude-API-Key** (console.anthropic.com) speichern. Er wird im Vault verschlüsselt und nie zurückgegeben. Monatsbudget setzen.
-- **GitHub-Token** (fine-grained, nur gewünschte Repos): Contents R/W, Pull requests R/W, Metadata R. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
+- **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Metadata R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
 
 ## Betrieb
 - **Offline**: Änderungen werden lokal gespeichert und später gesendet. Anhänge brauchen eine Verbindung.
+- **Version**: Der Footer zeigt Version und Stand des letzten Deployments (`version.json`, wird vom Deploy-Workflow geschrieben).
 - **Sync**: beim Öffnen, bei Fokus, bei Netzwechsel und alle 60 Sekunden.
 - **Datenschutz (revDSG)**: KI-Aktionen senden Titel und Texte des Projekts an die Claude-API (Anthropic, USA). Pro Projekt abschaltbar. Keine Personendaten Dritter oder Berufsgeheimnisse in Projekte mit aktivierter KI legen.
 - **Kosten**: Die angezeigten KI-Kosten sind Schätzungen. Preise stehen in `supabase/functions/_shared/llm_core.js` und müssen bei Preisänderungen angepasst werden.

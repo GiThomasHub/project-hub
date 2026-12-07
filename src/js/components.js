@@ -2,6 +2,7 @@ import { h, modal, field, toast, confirmDialog, colorClass } from './ui.js';
 import { formatDue, dueBucket, formatBytes, uuid, esc } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { itemMailText, sendByEmail } from './mail.js';
+import { todosToMarkdown } from './export.js';
 
 export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'text/plain', 'text/markdown',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
@@ -31,8 +32,24 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
         it.body && h('span', null, '≡'),
-        app.attachmentsOf(it.id).length > 0 && h('span', null, `📎${app.attachmentsOf(it.id).length}`))));
+        app.attachmentsOf(it.id).length > 0 && h('span', null, `📎${app.attachmentsOf(it.id).length}`))),
+    h('button', { class: 'icon-btn del', title: 'Löschen', 'aria-label': 'Löschen', onclick: async () => {
+      await app.actions.deleteItem(it.id);
+      toast('Gelöscht', 'info', { label: 'Rückgängig', onclick: () => app.actions.restoreItem(it.id) });
+    } }, '✕'));
 }
+
+// Tag-Leiste: alle Tags der Liste als Filter-Chips (Auswahl in filterObj.tag)
+export function tagBar(ctx, items, filterObj) {
+  const counts = new Map();
+  for (const i of items) for (const t of i.tags || []) counts.set(t, (counts.get(t) || 0) + 1);
+  if (!counts.size) return null;
+  if (filterObj.tag && !counts.has(filterObj.tag)) filterObj.tag = null;
+  const chip = (label, tag) => h('button', { class: `chip${(filterObj.tag || null) === tag ? ' active' : ''}`, onclick: () => { filterObj.tag = tag; ctx.rerender(); } }, label);
+  return h('div', { class: 'chips', role: 'group', 'aria-label': 'Nach Tag filtern' }, chip('Alle', null),
+    [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([t, n]) => chip(`#${t} ${n}`, t)));
+}
+export const byTag = (list, tag) => (tag ? list.filter((i) => (i.tags || []).includes(tag)) : list);
 
 function toLocalInputs(iso) {
   if (!iso) return { d: '', t: '' };
@@ -65,7 +82,12 @@ export function openItemEditor(ctx, id) {
     const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
     const prio = h('select', null, h('option', { value: '0' }, 'Normal'), h('option', { value: '1' }, 'Wichtig'), h('option', { value: '2' }, 'Dringend'));
     prio.value = String(it.priority || 0);
-    const tags = h('input', { value: (it.tags || []).join(' '), placeholder: 'tag1 tag2' });
+    const tags = h('input', { value: (it.tags || []).join(' '), placeholder: 'tag1 tag2 (frei wählbar)' });
+    const known = [...new Set(app.S.items.filter((x) => x.project_id === it.project_id).flatMap((x) => x.tags || []))].sort().slice(0, 20);
+    const tagHints = h('div', { class: 'chips' }, known.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => {
+      const cur = tags.value.split(/[\s,]+/).filter(Boolean);
+      tags.value = (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]).join(' ');
+    } }, `#${t}`)));
     const est = h('input', { type: 'number', min: 1, max: 10080, value: it.est_minutes ?? '', placeholder: 'Minuten' });
     const done = h('input', { type: 'checkbox', checked: it.done || null });
     const todoOnly = h('div', null,
@@ -93,7 +115,7 @@ export function openItemEditor(ctx, id) {
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
       field('Text', text), h('div', { class: 'row' }, h('button', { onclick: showPreview }, 'Vorschau')), preview,
       todoOnly,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Priorität', prio)), h('div', { class: 'grow' }, field('Tags', tags))),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Priorität', prio)), h('div', { class: 'grow' }, field('Tags', tags), tagHints)),
       attachmentsBlock(ctx, { item_id: it.id }),
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { onclick: mail }, '✉ Per E-Mail senden')),
@@ -141,3 +163,25 @@ export function attachmentsBlock(ctx, scope) {
 }
 
 export { esc };
+
+
+// Todos als Text/Markdown kopieren: Aufzählung, nummeriert oder Checkliste
+export function copyTodosDialog(todos, projectName = null) {
+  modal('Todos kopieren', (body, close) => {
+    const style = h('select', null, h('option', { value: 'bullet' }, 'Aufzählung (- Punkt)'), h('option', { value: 'numbered' }, 'Nummeriert (1. Punkt)'), h('option', { value: 'check' }, 'Checkliste (- [ ] Punkt)'));
+    const mk = (label, on) => { const c = h('input', { type: 'checkbox', checked: on || null }); return [c, h('label', { class: 'row' }, c, label)]; };
+    const [due, dueL] = mk('Fälligkeit anzeigen', true);
+    const [tags, tagsL] = mk('Tags anzeigen', false);
+    const [onlyOpen, openL] = mk('Nur offene Todos', true);
+    const [withTitle, titleL] = mk('Projektname als Überschrift', !!projectName);
+    const out = h('textarea', { class: 'mono', rows: 10, readonly: true, 'aria-label': 'Vorschau' });
+    const update = () => { out.value = todosToMarkdown(todos, { style: style.value, withDue: due.checked, withTags: tags.checked, onlyOpen: onlyOpen.checked, projectName: withTitle.checked ? projectName : null }); };
+    [style, due, tags, onlyOpen, withTitle].forEach((e) => e.addEventListener('change', update));
+    update();
+    body.append(field('Format', style), h('div', { class: 'row' }, dueL, tagsL, openL, projectName ? titleL : null), field('Vorschau', out),
+      h('div', { class: 'row end' }, h('button', { onclick: close }, 'Schliessen'), h('button', { class: 'primary', onclick: async () => {
+        try { await navigator.clipboard.writeText(out.value); toast('In die Zwischenablage kopiert', 'ok'); close(); }
+        catch { out.select(); toast('Automatisches Kopieren nicht möglich: Text ist markiert, bitte Strg+C drücken', 'error'); }
+      } }, '📋 Kopieren')));
+  });
+}

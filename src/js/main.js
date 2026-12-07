@@ -6,7 +6,7 @@ import { createState } from './state.js';
 import { h, mount, toast } from './ui.js';
 import { renderLogin } from './views/login.js';
 import { renderOverview } from './views/overview.js';
-import { renderProjects, newProjectDialog } from './views/projects.js';
+import { renderProjects } from './views/projects.js';
 import { renderProject } from './views/project.js';
 import { renderPlanner } from './views/planner.js';
 import { renderGithub } from './views/github.js';
@@ -40,34 +40,56 @@ function startApp() {
     syncLabel.className = `sync ${s.state}`; syncLabel.textContent = map[s.state] || '';
   }
 
-  const quick = h('input', { type: 'text', 'aria-label': 'Schnell erfassen', maxlength: 600, placeholder: 'Schnell erfassen …', title: 'Beispiel: Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m  (Notiz: Text /notiz)', enterkeyhint: 'done',
+  // Schnellerfassung: Eingabe + Projektauswahl (Standard: Privat, im Projekt das Projekt)
+  const quickSel = h('select', { 'aria-label': 'Zuordnung' });
+  const quick = h('input', { type: 'text', 'aria-label': 'Schnell erfassen', maxlength: 600, enterkeyhint: 'done', autocomplete: 'off',
+    placeholder: 'Schnell erfassen … (/notizen für Notizen)',
+    title: 'Beispiel: Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m  (Notiz: Text /notizen)',
     onkeydown: async (e) => {
       if (e.key !== 'Enter' || !quick.value.trim()) return;
-      const m = /^#\/project\/([0-9a-f-]{36})/.exec(location.hash);
-      const r = await app.actions.addQuick(quick.value, m ? m[1] : null);
+      const r = await app.actions.addQuick(quick.value, quickSel.value || null);
       if (r.error) return toast(r.error, 'error');
       quick.value = ''; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok');
     } });
+  function fillQuickOptions(selected) {
+    quickSel.replaceChildren(h('option', { value: '' }, '🔒 Privat'), ...app.S.projects.filter((p) => p.status !== 'archived').map((p) => h('option', { value: p.id }, p.name)));
+    quickSel.value = [...quickSel.options].some((o) => o.value === selected) ? selected : '';
+  }
+  function quickDefault() {
+    const m = /^#\/project\/([0-9a-f-]{36})/.exec(location.hash);
+    fillQuickOptions(m ? m[1] : '');
+  }
 
   const navItems = [['#/overview', '📋', 'Übersicht'], ['#/planner', '🗓', 'Planung'], ['#/projects', '📁', 'Projekte'], ['#/github', '🐙', 'GitHub'], ['#/settings', '⚙', 'Einstellungen']];
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, h('div', { class: 'brand' }, CONFIG.APP_NAME),
-    navItems.map(([href, icon, label]) => h('a', { href, dataset: { href } }, h('span', null, icon), h('span', null, label))),
-    h('div', { class: 'sep navproj' }, 'Projekte'), h('div', { class: 'navproj', id: 'navproj' }));
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, navItems.map(([href, icon, label]) => h('a', { href, dataset: { href } }, h('span', null, icon), h('span', null, label))));
   const main = h('main', { class: 'main', id: 'main' });
-  mount(root, h('div', { class: 'shell' }, nav, h('div', null, h('div', { class: 'main' }, h('div', { class: 'topbar' }, quick, syncLabel, h('button', { class: 'primary', title: 'Neues Projekt', 'aria-label': 'Neues Projekt', onclick: () => newProjectDialog(ctx) }, '+')), main))));
+  const versionEl = h('span', null, '');
+  mount(root, h('div', { class: 'wrap' },
+    h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/overview', title: 'Zur Startseite' }, h('span', null, '✅'), h('span', null, 'Project-Hub')), nav),
+    h('div', { class: 'quick' }, quick, quickSel),
+    main,
+    h('footer', { class: 'footer' }, syncLabel, versionEl, h('a', { href: 'https://github.com/GiThomasHub/project-hub', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub'))));
+
+  // Version und letztes Update (version.json wird beim Deployment geschrieben)
+  fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {
+    if (!v) { versionEl.textContent = 'Version: Entwicklung'; return; }
+    const d = new Date(v.built_at);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const when = Number.isNaN(d.getTime()) ? '' : ` · Stand ${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    versionEl.textContent = `Version ${String(v.version).slice(0, 12)}${v.sha ? ` (${String(v.sha).slice(0, 7)})` : ''}${when}`;
+  }).catch(() => { versionEl.textContent = 'Version: unbekannt'; });
 
   function paintNav() {
     const cur = location.hash || '#/overview';
-    nav.querySelectorAll('a[data-href]').forEach((a) => a.classList.toggle('active', cur.startsWith(a.dataset.href)));
-    const np = nav.querySelector('#navproj');
-    np.replaceChildren(...app.S.projects.filter((p) => p.status === 'active').slice(0, 30).map((p) => h('a', { href: `#/project/${p.id}`, class: cur === `#/project/${p.id}` ? 'active' : '' }, p.name)));
+    nav.querySelectorAll('a[data-href]').forEach((a) => a.classList.toggle('active', cur.startsWith(a.dataset.href) || (a.dataset.href === '#/projects' && cur.startsWith('#/project/'))));
   }
 
-  let token = 0;
+  let token = 0; let lastHash = null;
   async function route() {
     const my = ++token;
     const hash = location.hash || '#/overview';
     paintNav();
+    if (hash !== lastHash) { lastHash = hash; quickDefault(); }
     const el = document.createElement('div'); // bleibt im DOM, damit Drag-and-drop-Listener am sichtbaren Element hängen
     const [, name, arg] = /^#\/([a-z]+)(?:\/([\w-]+))?/.exec(hash) || [];
     const isAsync = name === 'github' || name === 'settings';
@@ -90,7 +112,7 @@ function startApp() {
     route();
   };
   main.addEventListener('focusout', () => { if (dirty) { dirty = false; setTimeout(route, 0); } });
-  app.sub(() => { requestRender(); });
+  app.sub(() => { fillQuickOptions(quickSel.value); requestRender(); });
   window.addEventListener('hashchange', route);
 
   const doSync = () => sync.sync().catch(() => {});

@@ -60,3 +60,9 @@ test('Ungültiges wird nicht verschluckt oder erfunden', () => {
 test('Titel bleibt erhalten, wenn nur Steuerzeichen eingegeben wurden', () => {
   assert.equal(p('#tag').title, '');
 });
+
+test('/notizen und /notiz sind gleichwertig', () => {
+  assert.equal(p('Idee /notizen').kind, 'note');
+  assert.equal(p('Idee /notizen').title, 'Idee');
+  assert.equal(p('Idee /notiz').kind, 'note');
+});

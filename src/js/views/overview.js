@@ -1,5 +1,5 @@
 import { h, mount, colorClass } from '../ui.js';
-import { itemRow } from '../components.js';
+import { itemRow, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { dueBucket, startOfDay, sortByKey } from '../util.js';
 import { enableDnd } from '../dnd.js';
 
@@ -13,9 +13,12 @@ export function renderOverview(root, ctx, route) {
   const tab = (k, label) => h('button', { class: f.kind === k ? 'active' : '', onclick: () => { f.kind = k; ctx.rerender(); } }, label);
 
   const inScope = (i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope);
-  const all = app.S.items.filter(inScope).filter((i) => i.kind === f.kind);
+  const scoped = app.S.items.filter(inScope).filter((i) => i.kind === f.kind);
+  const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), h('div', { class: 'row' }, scopeSel)),
-    h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen'))];
+    h('div', { class: 'row between' }, h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
+      f.kind === 'todo' && h('button', { onclick: () => copyTodosDialog(all, f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name) }, '📋 Kopieren')),
+    tagBar(ctx, scoped, f)];
 
   if (f.kind === 'note') {
     const notes = all.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
