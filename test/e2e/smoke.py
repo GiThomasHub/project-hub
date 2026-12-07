@@ -54,30 +54,37 @@ def main():
             ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=TEST_CONFIG))
             page.add_init_script(f"localStorage.setItem('ph.session', JSON.stringify({{access_token:'{jwt()}',refresh_token:'r',expires_at:Date.now()+3600000,user:{{id:'00000000-0000-4000-8000-0000000000a1',email:'t@example.ch'}}}}))")
             page.goto('http://localhost:8765/index.html#/overview')
-            page.wait_for_selector('.quick input')
+            page.wait_for_selector('.fab')
 
-            # Layout: Titel, Footer, kein "+" oben
+            # Layout: Titel, Footer, FAB unten rechts statt fixer Schnellerfassungs-Leiste oben
             assert page.locator('.brand').inner_text().strip().endswith('Project-Hub')
             assert page.locator('button[title="Neues Projekt"]').count() == 0
             assert 'Version' in page.locator('.footer').inner_text()
-            assert page.locator('.quick select').input_value() == ''  # Übersicht: Privat
+            assert page.locator('.quick').count() == 0
+
+            # Schnell erfassen: FAB öffnet ein kleines Fenster (Modal), Standard Privat ausserhalb eines Projekts
+            page.click('.fab'); page.wait_for_selector('.modal.sm input')
+            assert page.locator('.modal.sm select').input_value() == ''
+            page.keyboard.press('Escape'); page.wait_for_timeout(100)
 
             # Projekt anlegen (Projekte-Ansicht)
             page.click('.nav a[data-href="#/projects"]'); page.click('button:has-text("+ Projekt")'); page.fill('.modal input', 'Alpha'); page.click('.modal button.primary')
             page.wait_for_selector('h1:has-text("Alpha")')
-            assert page.locator('.quick select option:checked').inner_text() == 'Alpha'  # im Projekt: Projekt vorgewählt
-            q = page.locator('.quick input')
-            assert 'für Notizen' in q.get_attribute('placeholder')
+            page.click('.fab'); page.wait_for_selector('.modal.sm input')
+            assert page.locator('.modal.sm select option:checked').inner_text() == 'Alpha'  # im Projekt: Projekt vorgewählt
+            assert 'notizen' in page.locator('.modal.sm small').inner_text()
+            q = page.locator('.modal.sm input')
             for t in ['Erstes Todo !!', 'Zweites Todo morgen 17:00 #x', 'Drittes Todo', 'Idee <img src=x onerror=window.__xss=1> /notizen']:
                 q.fill(t); q.press('Enter'); page.wait_for_timeout(150)
+            page.keyboard.press('Escape'); page.wait_for_timeout(100)
             page.wait_for_selector('.item:has-text("Drittes Todo")')
             assert page.locator('.dropzone .item').count() == 3, page.locator('.dropzone .item').count()
             # Tag-Filter
             page.click('.chip:has-text("#x")'); page.wait_for_timeout(100)
             assert page.locator('.dropzone .item').count() == 1
             page.click('.chip:has-text("Alle")'); page.wait_for_timeout(100)
-            # Kopieren als Markdown
-            page.click('button:has-text("Kopieren")'); page.wait_for_selector('.modal textarea')
+            # Kopieren als Markdown (icon-only Button)
+            page.click('button[title="Todos kopieren"]'); page.wait_for_selector('.modal textarea')
             page.select_option('.modal select', 'numbered')
             txt = page.locator('.modal textarea').input_value()
             assert '\n1. Erstes Todo' in txt and '\n3. Drittes Todo' in txt, txt
@@ -122,7 +129,7 @@ def main():
             assert [r for r in tables['items'].values() if r['title'] == 'Zweites Todo'][0]['done'] is True
             page.click('.modal button:has-text("Abbrechen")')
             # GitHub-Verknüpfung entfernen
-            page.click('button[title="Einstellungen"], .row button:has-text("⚙")'); page.wait_for_selector('.modal')
+            page.click('button[title="Projekt-Einstellungen"]'); page.wait_for_selector('.modal')
             page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
             page.click('button[aria-label="GitHub-Verknüpfung entfernen"]'); page.wait_for_timeout(300)
             assert page.locator('a:has-text("GiThomasHub/demo")').count() == 0
@@ -145,7 +152,10 @@ def main():
             assert todo['due_at'] and todo['priority'] == 2
             # Mobil-Layout
             page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(200)
-            assert page.locator('nav.nav').bounding_box()['y'] > 600
+            nav_box = page.locator('nav.nav').bounding_box()
+            assert nav_box['y'] > 600
+            fab_box = page.locator('.fab').bounding_box()
+            assert fab_box['y'] + fab_box['height'] <= nav_box['y'] + 1, 'FAB überlappt die mobile Navigation'
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Horizontales Scrollen auf Mobil'
             page.screenshot(path='/tmp/ph-mobile.png')
             page.set_viewport_size({'width': 1200, 'height': 900}); page.click('.nav a[data-href="#/overview"]'); page.screenshot(path='/tmp/ph-desktop.png')

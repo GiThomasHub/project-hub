@@ -3,7 +3,7 @@ import { createApi } from './api.js';
 import { idbStore } from './store.js';
 import { createSync } from './sync.js';
 import { createState } from './state.js';
-import { h, mount, toast } from './ui.js';
+import { h, mount, modal, field, toast } from './ui.js';
 import { renderLogin } from './views/login.js';
 import { renderOverview } from './views/overview.js';
 import { renderProjects } from './views/projects.js';
@@ -40,25 +40,30 @@ function startApp() {
     syncLabel.className = `sync ${s.state}`; syncLabel.textContent = map[s.state] || '';
   }
 
-  // Schnellerfassung: Eingabe + Projektauswahl (Standard: Privat, im Projekt das Projekt)
-  const quickSel = h('select', { 'aria-label': 'Zuordnung' });
-  const quick = h('input', { type: 'text', 'aria-label': 'Schnell erfassen', maxlength: 600, enterkeyhint: 'done', autocomplete: 'off',
-    placeholder: 'Schnell erfassen … (/notizen für Notizen)',
-    title: 'Beispiel: Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m  (Notiz: Text /notizen)',
-    onkeydown: async (e) => {
-      if (e.key !== 'Enter' || !quick.value.trim()) return;
-      const r = await app.actions.addQuick(quick.value, quickSel.value || null);
-      if (r.error) return toast(r.error, 'error');
-      quick.value = ''; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok');
-    } });
-  function fillQuickOptions(selected) {
-    quickSel.replaceChildren(h('option', { value: '' }, '🔒 Privat'), ...app.S.projects.filter((p) => p.status !== 'archived').map((p) => h('option', { value: p.id }, p.name)));
-    quickSel.value = [...quickSel.options].some((o) => o.value === selected) ? selected : '';
-  }
-  function quickDefault() {
+  // Schnellerfassung: öffnet ein kleines Fenster (Modal) statt einer fixen Leiste auf jeder Seite.
+  // Standardzuordnung: im Projekt das Projekt, sonst Privat.
+  function openQuickCapture() {
+    const sel = h('select', { 'aria-label': 'Zuordnung' }, h('option', { value: '' }, '🔒 Privat'),
+      app.S.projects.filter((p) => p.status !== 'archived').map((p) => h('option', { value: p.id }, p.name)));
     const m = /^#\/project\/([0-9a-f-]{36})/.exec(location.hash);
-    fillQuickOptions(m ? m[1] : '');
+    if (m && [...sel.options].some((o) => o.value === m[1])) sel.value = m[1];
+    const input = h('input', { type: 'text', maxlength: 600, enterkeyhint: 'done', autocomplete: 'off',
+      placeholder: 'z. B. Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m',
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } } });
+    const submit = async () => {
+      if (!input.value.trim()) return;
+      const r = await app.actions.addQuick(input.value, sel.value || null);
+      if (r.error) return toast(r.error, 'error');
+      input.value = ''; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok'); input.focus();
+    };
+    modal('Schnell erfassen', (body) => {
+      body.append(
+        field('Titel', input, 'Notiz statt Todo: /notizen anhängen'),
+        field('Zuordnung', sel),
+        h('div', { class: 'row end' }, h('button', { class: 'primary', onclick: submit }, '＋ Erfassen')));
+    }, { small: true });
   }
+  const fab = h('button', { class: 'fab primary', title: 'Schnell erfassen', 'aria-label': 'Schnell erfassen', onclick: openQuickCapture }, '+');
 
   const navItems = [['#/overview', '📋', 'Übersicht'], ['#/planner', '🗓', 'Planung'], ['#/projects', '📁', 'Projekte'], ['#/github', '🐙', 'GitHub'], ['#/settings', '⚙', 'Einstellungen']];
   const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, navItems.map(([href, icon, label]) => h('a', { href, dataset: { href } }, h('span', null, icon), h('span', null, label))));
@@ -66,9 +71,9 @@ function startApp() {
   const versionEl = h('span', null, '');
   mount(root, h('div', { class: 'wrap' },
     h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/overview', title: 'Zur Startseite' }, h('span', null, '✅'), h('span', null, 'Project-Hub')), nav),
-    h('div', { class: 'quick' }, quick, quickSel),
     main,
-    h('footer', { class: 'footer' }, syncLabel, versionEl, h('a', { href: 'https://github.com/GiThomasHub/project-hub', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub'))));
+    h('footer', { class: 'footer' }, syncLabel, versionEl, h('a', { href: 'https://github.com/GiThomasHub/project-hub', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub')),
+    fab));
 
   // Version und letztes Update (version.json wird beim Deployment geschrieben)
   fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {
@@ -84,13 +89,13 @@ function startApp() {
     nav.querySelectorAll('a[data-href]').forEach((a) => a.classList.toggle('active', cur.startsWith(a.dataset.href) || (a.dataset.href === '#/projects' && cur.startsWith('#/project/'))));
   }
 
-  let token = 0; let lastHash = null;
+  let token = 0;
   async function route() {
     const my = ++token;
     const hash = location.hash || '#/overview';
     paintNav();
-    if (hash !== lastHash) { lastHash = hash; quickDefault(); }
     const el = document.createElement('div'); // bleibt im DOM, damit Drag-and-drop-Listener am sichtbaren Element hängen
+    el.className = 'view';
     const [, name, arg] = /^#\/([a-z]+)(?:\/([\w-]+))?/.exec(hash) || [];
     const isAsync = name === 'github' || name === 'settings';
     if (isAsync) main.replaceChildren(el);
@@ -112,7 +117,7 @@ function startApp() {
     route();
   };
   main.addEventListener('focusout', () => { if (dirty) { dirty = false; setTimeout(route, 0); } });
-  app.sub(() => { fillQuickOptions(quickSel.value); requestRender(); });
+  app.sub(() => requestRender());
   window.addEventListener('hashchange', route);
 
   const doSync = () => sync.sync().catch(() => {});

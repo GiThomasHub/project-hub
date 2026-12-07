@@ -36,7 +36,7 @@ export function renderPlanner(root, ctx) {
     g.overdue.length ? h('div', { class: 'card', dataset: { zone: 'overdue' } }, h('h3', null, `Überfällig (${g.overdue.length})`), h('ul', { class: 'list' }, g.overdue.map((i) => itemRow(ctx, i, { handle: true, showProject: true })))) : null,
     h('div', { class: 'planner' }, days.map(col)),
     h('div', { class: 'more' },
-      f.count < MAX_DAYS && h('button', { onclick: () => { f.count = Math.min(MAX_DAYS, f.count + 4); ctx.rerender(); } }, 'Mehr Tage anzeigen'), ' ',
+      f.count < MAX_DAYS && h('button', { onclick: () => { f.count = Math.min(MAX_DAYS, f.count + 4); ctx.rerender(); } }, 'Mehr Tage anzeigen'),
       f.count > DEFAULT_DAYS && h('button', { onclick: () => { f.count = DEFAULT_DAYS; ctx.rerender(); } }, 'Weniger anzeigen')),
     h('div', { class: 'card dropzone', dataset: { zone: 'nodate' } }, h('h3', null, `Ohne Datum (${g.nodate.length})`),
       g.nodate.length ? h('ul', { class: 'list' }, shown.map((i) => itemRow(ctx, i, { handle: true, showProject: true }))) : h('p', { class: 'empty' }, 'Alles hat ein Datum.'),
