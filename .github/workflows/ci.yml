@@ -53,5 +53,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "create database t"
           export PGDATABASE=t
           psql -v ON_ERROR_STOP=1 -q -f supabase/tests/local_stub.sql
-          psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261207000000_project_hub.sql
+          for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
           psql -v ON_ERROR_STOP=1 -q -f supabase/tests/rls.sql

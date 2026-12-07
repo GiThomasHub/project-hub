@@ -1,6 +1,6 @@
 // Schreibt todo.md (nur den Hub-Block) auf den Branch project-hub/todo und hält einen Draft-PR offen. Nie auf main.
 import { json, getUser, rpc, restUser, readJson, errorResponse, HttpError, corsHeaders } from '../_shared/http.js';
-import { makeGh, HUB_BRANCH, isRepoName } from '../_shared/github.js';
+import { makeGh, HUB_BRANCH, isRepoName, explainGithubError } from '../_shared/github.js';
 import { renderBlock, mergeIntoFile } from '../_shared/todo_md.js';
 
 const env = Deno.env.toObject();
@@ -43,6 +43,7 @@ Deno.serve(async (req: Request) => {
     const pr = await gh.ensureDraftPr(project.github_repo, base, 'todo.md aktualisieren (Project Hub)', 'Automatisch erzeugt aus Project Hub. Bitte prüfen und selbst mergen.');
     return json(env, req, 200, { changed: true, pr_url: pr.url, branch: HUB_BRANCH });
   } catch (e) {
-    return errorResponse(env, req, e);
+    const msg = explainGithubError(e);
+    return errorResponse(env, req, msg ? new HttpError(502, msg) : e);
   }
 });

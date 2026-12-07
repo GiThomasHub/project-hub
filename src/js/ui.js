@@ -22,13 +22,14 @@ function append(el, kids) {
 export function mount(el, ...kids) { el.replaceChildren(); append(el, kids); return el; }
 
 let toastTimer;
-export function toast(msg, kind = 'info') {
+export function toast(msg, kind = 'info', action = null) {
   let t = document.getElementById('toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
   t.className = `toast show ${kind}`;
-  t.textContent = msg;
+  t.replaceChildren(document.createTextNode(msg));
+  if (action) t.append(h('button', { class: 'undo', onclick: () => { t.classList.remove('show'); action.onclick(); } }, action.label));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'error' ? 6000 : 2800);
+  toastTimer = setTimeout(() => t.classList.remove('show'), action ? 7000 : kind === 'error' ? 6000 : 2800);
 }
 
 export function modal(title, build) {

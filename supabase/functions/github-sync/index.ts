@@ -1,6 +1,6 @@
 // Repo-Übersicht aktualisieren und in todo.md abgehakte Todos zurück in den Hub übernehmen.
 import { json, getUser, rpc, restUser, restService, errorResponse, HttpError, corsHeaders } from '../_shared/http.js';
-import { makeGh } from '../_shared/github.js';
+import { makeGh, explainGithubError } from '../_shared/github.js';
 import { parseChecks, shortId } from '../_shared/todo_md.js';
 
 const env = Deno.env.toObject();
@@ -29,8 +29,9 @@ Deno.serve(async (req: Request) => {
 
     // Abhaken zurücklesen (nur Standardbranch, "erledigt" gewinnt, nie wieder öffnen)
     const projects = await restUser(env, user, 'projects?deleted_at=is.null&github_repo=not.is.null&select=id,github_repo');
-    let ticked = 0;
+    let ticked = 0; let skipped = 0;
     for (const p of projects) {
+      try {
       const meta = repos.find((r) => r.full_name === p.github_repo);
       if (!meta?.default_branch) continue;
       const file = await gh.getFile(p.github_repo, 'todo.md', meta.default_branch);
@@ -46,9 +47,11 @@ Deno.serve(async (req: Request) => {
           ticked++;
         }
       }
+      } catch { skipped++; } // ein unzugängliches Repo darf den Rest nicht stoppen
     }
-    return json(env, req, 200, { repos: repos.length, ticked });
+    return json(env, req, 200, { repos: repos.length, ticked, skipped, private: repos.filter((r) => r.private).length });
   } catch (e) {
-    return errorResponse(env, req, e);
+    const msg = explainGithubError(e);
+    return errorResponse(env, req, msg ? new HttpError(502, msg) : e);
   }
 });

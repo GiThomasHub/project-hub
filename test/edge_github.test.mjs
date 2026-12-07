@@ -47,3 +47,25 @@ test('Standardbranch gleich Hub-Branch und ungültige Repo-Namen werden abgelehn
   await assert.rejects(gh.getRepo('../../etc'));
   await assert.rejects(gh.getFile('o/r;x', 'todo.md'));
 });
+
+import { explainGithubError, GithubError } from '../supabase/functions/_shared/github.js';
+
+test('GitHub-Fehler werden verständlich, ohne Token oder Interna', async () => {
+  const gh = makeGh('geheimer-token', async () => new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), { status: 403 }));
+  let err;
+  try { await gh.getRepo('o/r'); } catch (e) { err = e; }
+  assert.ok(err instanceof GithubError);
+  const msg = explainGithubError(err);
+  assert.match(msg, /Berechtigung/);
+  assert.match(msg, /Resource not accessible/);
+  assert.ok(!msg.includes('geheimer-token'));
+  assert.match(explainGithubError(new GithubError(401, 'GET', '/user/repos', '')), /Token/);
+  assert.equal(explainGithubError(new Error('x')), null);
+});
+
+test('Repo-Liste verlangt alle Sichtbarkeiten (auch private)', async () => {
+  const urls = [];
+  const gh = makeGh('t', async (u) => { urls.push(u); return new Response('[]'); });
+  await gh.listRepos(1);
+  assert.match(urls[0], /visibility=all/);
+});

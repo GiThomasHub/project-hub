@@ -14,7 +14,7 @@ export function parseQuickAdd(input, now = new Date()) {
   let t = ` ${String(input ?? '').replace(/\s+/g, ' ')} `;
   const r = { kind: 'todo', title: '', project: null, tags: [], priority: 0, due: null, hasTime: false, estMinutes: null };
 
-  let x = extract(t, /\s\/(notiz|note)(?=\s)/i, () => true);
+  let x = extract(t, /\s\/(notizen|notiz|note)(?=\s)/i, () => true);
   if (x.hit) { r.kind = 'note'; t = x.text; }
   x = extract(t, /^\s*notiz:\s*/i, () => true);
   if (x.hit) { r.kind = 'note'; t = ' ' + x.text; }

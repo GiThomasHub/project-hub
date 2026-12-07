@@ -27,24 +27,29 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .muted { color: var(--muted); } .small { font-size: .85rem; }
 .boot, .center { text-align: center; padding: 3rem 1rem; color: var(--muted); }
 
-/* Layout */
-.shell { display: grid; grid-template-columns: var(--nav-w) 1fr; min-height: 100%; }
-.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px; position: sticky; top: 0; height: 100vh; overflow: auto; }
-.nav .brand { font-weight: 700; padding: 6px 8px 12px; }
-.nav a { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
-.nav a.active { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
-.nav .sep { margin: 10px 8px 4px; font-size: .75rem; text-transform: uppercase; color: var(--muted); letter-spacing: .04em; }
-.main { padding: 14px 18px 90px; max-width: 1100px; width: 100%; }
-.topbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; position: sticky; top: 0; background: var(--bg); padding: 6px 0; z-index: 5; }
-.topbar input { flex: 1; }
-.sync { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+/* Layout: zentrierte Spalte, Titel oben, Tabs, Footer */
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; min-height: 100vh; display: flex; flex-direction: column; }
+.header { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 0 8px; }
+.brand { font-size: 1.5rem; font-weight: 800; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; letter-spacing: -.01em; }
+.brand:hover { color: var(--accent); }
+.nav { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.nav a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 500; }
+.nav a:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.nav a.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.main { flex: 1; width: 100%; padding: 8px 0 28px; }
+.quick { display: flex; gap: 8px; align-items: stretch; margin: 8px 0 14px; }
+.quick input { flex: 1; min-width: 0; }
+.quick select { width: auto; max-width: 42%; flex: none; }
+.footer { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; align-items: center; padding: 16px 0 22px; color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); }
+.footer a { color: var(--muted); }
+.sync { white-space: nowrap; }
 .sync.offline { color: var(--warn); } .sync.error, .sync.auth { color: var(--danger); }
 @media (max-width: 760px) {
-  .shell { grid-template-columns: 1fr; }
-  .nav { position: fixed; bottom: 0; top: auto; left: 0; right: 0; height: auto; display: flex; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); z-index: 20; overflow-x: auto; }
-  .nav .brand, .nav .sep, .nav .navproj { display: none; }
-  .nav a { flex: 1 0 auto; flex-direction: column; font-size: .72rem; gap: 2px; padding: 6px 8px; }
-  .main { padding: 10px 12px 90px; }
+  .wrap { padding: 0 12px 70px; }
+  .header { padding-top: 12px; }
+  .nav { position: fixed; bottom: 0; left: 0; right: 0; flex-wrap: nowrap; justify-content: space-around; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); z-index: 20; }
+  .nav a { flex: 1; flex-direction: column; border-radius: 8px; font-size: .7rem; gap: 2px; padding: 6px 2px; text-align: center; }
+  .footer { padding-bottom: 12px; }
 }
 
 /* Karten und Listen */
@@ -75,10 +80,13 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .empty { color: var(--muted); padding: 14px 6px; }
 
 /* Planer */
-.planner { display: grid; grid-template-columns: repeat(7, minmax(150px, 1fr)); gap: 8px; overflow-x: auto; padding-bottom: 8px; }
-.daycol { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; min-height: 140px; }
-.daycol.today { border-color: var(--accent); } .daycol h3 { margin: 0 0 6px; font-size: .85rem; }
-.daycol .item { padding: 5px 4px; font-size: .88rem; }
+.planner { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.daycol { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; min-height: 96px; }
+.daycol.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.daycol h3 { margin: 0 0 6px; font-size: .95rem; display: flex; justify-content: space-between; gap: 8px; }
+.daycol .item { padding: 7px 4px; font-size: .98rem; }
+.daycol .empty { padding: 6px 2px; font-size: .88rem; }
+.more { text-align: center; margin: 12px 0; }
 
 /* Modal, Toast */
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
@@ -97,3 +105,13 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .attach img { max-width: 72px; max-height: 56px; border-radius: 6px; }
 .login { max-width: 420px; margin: 12vh auto; padding: 0 16px; }
 .kbd { font-family: ui-monospace, Consolas, monospace; background: var(--bg); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); }
+
+.item .del { margin-left: auto; flex: none; color: var(--muted); }
+.item .del:hover { color: var(--danger); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.chip { border-radius: 999px; padding: 3px 11px; min-height: 0; font-size: .85rem; }
+.chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.toast .undo { margin-left: 12px; background: transparent; color: #fff; border-color: #fff8; min-height: 0; padding: 2px 10px; pointer-events: auto; }
+.toast.show { pointer-events: auto; }
+textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; }
+.repo-hidden { opacity: .55; }
