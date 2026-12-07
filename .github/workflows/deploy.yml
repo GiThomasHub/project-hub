@@ -27,5 +27,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: src
+      # Workaround für ein bekanntes GitHub-Timing-Problem: upload-pages-artifact meldet das Artefakt
+      # bereits als fertig hochgeladen, bevor es für deploy-pages abfragbar ist. Ohne Wartezeit schlägt
+      # deploy-pages dann sofort mit "Found 0 artifact(s)" / "No artifacts named github-pages" fehl,
+      # obwohl das Artefakt tatsächlich existiert (so beobachtet in den Runs 47903651146 und 47903929329).
+      - name: Kurze Pause, damit das Artefakt für deploy-pages abfragbar ist
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v5
