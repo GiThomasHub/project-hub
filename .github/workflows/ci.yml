@@ -1,0 +1,57 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax
+        run: |
+          find src supabase/functions -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --input-type=module -e "import { stripTypeScriptTypes } from 'node:module'; import fs from 'node:fs'; import cp from 'node:child_process'; for (const d of fs.readdirSync('supabase/functions')) { const f = 'supabase/functions/' + d + '/index.ts'; if (!fs.existsSync(f)) continue; fs.writeFileSync('/tmp/' + d + '.mjs', stripTypeScriptTypes(fs.readFileSync(f, 'utf8'), { mode: 'strip' })); cp.execFileSync('node', ['--check', '/tmp/' + d + '.mjs']); console.log('ok', f); }"
+      - name: Tests
+        run: node --test test/*.test.mjs
+      - name: Keine Secrets im Code
+        run: |
+          if grep -rEn "sb_secret_|service_role[\"' ]*[:=][\"' ]*ey|sk-ant-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{20,}" -I src supabase docs test README.md; then
+            echo "Möglicher Secret im Repo gefunden"; exit 1; fi
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Migration und RLS-Negativtests (Supabase-Ersatz auf reinem Postgres)
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "create database t"
+          export PGDATABASE=t
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/local_stub.sql
+          psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261207000000_project_hub.sql
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/rls.sql

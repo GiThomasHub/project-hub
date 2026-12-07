@@ -15,9 +15,19 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - LLM-Buttons (Challenge me, Zusätzliche Inputs, Strukturieren) mit eigenem Claude-API-Key
 - Offline-fähig, Sync über mehrere Geräte
 
-## Stand
+## Start
 
-Aufbau läuft. Umsetzung erfolgt über Branches und Draft-PRs, `main` wird nur per Merge durch den Besitzer verändert.
+Einrichtung Schritt für Schritt: [docs/setup.md](docs/setup.md).
+
+## Aufbau
+
+- `src/` – statische App (Vanilla JS, keine Abhängigkeiten, kein Build)
+- `supabase/` – Migration (RLS), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`), SQL-Tests
+- `test/` – `node --test test/*.test.mjs`, Browser-Smoke-Test in `test/e2e/`
+
+## Arbeitsweise
+
+`main` wird nur per Merge durch den Besitzer verändert; Änderungen kommen als Draft-PR.
 
 ## Sicherheit
 

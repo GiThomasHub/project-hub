@@ -42,6 +42,9 @@ end $$;
 select pg_temp.expect_fail($q$insert into public.items (id, project_id, title) values ('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','Einschleusen')$q$, 'fremdes project_id');
 select pg_temp.expect_fail($q$insert into public.items (id, user_id, title) values ('20000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a1','Als A')$q$, 'user_id fälschen');
 
+-- Upsert mit fremder ID darf die A-Zeile nicht übernehmen
+select pg_temp.expect_fail($q$insert into public.items (id, title, updated_at) values ('20000000-0000-0000-0000-000000000001','übernommen', now() + interval '1 day') on conflict (id) do update set title = excluded.title$q$, 'Upsert-Kollision mit fremder ID');
+
 -- B kann A-Zeile weder ändern noch löschen (0 Zeilen betroffen)
 do $$ declare n int; begin
   update public.items set title = 'gehackt' where id = '20000000-0000-0000-0000-000000000001';

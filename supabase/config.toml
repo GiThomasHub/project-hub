@@ -1,0 +1,22 @@
+# Lokale Supabase-CLI-Konfiguration (für `supabase start`). Das gehostete Projekt stellst du im Dashboard ein (siehe docs/setup.md).
+project_id = "project-hub"
+
+[auth]
+enable_signup = false              # Registrierung nur auf Einladung
+site_url = "https://githomashub.github.io/project-hub/"
+additional_redirect_urls = ["https://githomashub.github.io/project-hub/", "http://localhost:8765/"]
+jwt_expiry = 3600
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = true
+
+[functions.keys]
+verify_jwt = true
+[functions.llm]
+verify_jwt = true
+[functions.github-sync]
+verify_jwt = true
+[functions.github-push-todo]
+verify_jwt = true

@@ -1,0 +1,143 @@
+import { h, modal, field, toast, confirmDialog, colorClass } from './ui.js';
+import { formatDue, dueBucket, formatBytes, uuid, esc } from './util.js';
+import { renderMarkdown } from './markdown.js';
+import { itemMailText, sendByEmail } from './mail.js';
+
+export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'text/plain', 'text/markdown',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+export const MAX_UPLOAD = 10 * 1024 * 1024;
+
+export const safeFileName = (n) => String(n).normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'datei';
+
+const PRIO = ['', '!', '!!'];
+
+export function mdBox(text) { return h('div', { class: 'md', html: renderMarkdown(text) }); }
+
+export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
+  const { app } = ctx;
+  const p = it.project_id ? app.projectById(it.project_id) : null;
+  const bucket = it.kind === 'todo' && !it.done ? dueBucket(it.due_at) : 'none';
+  return h('li', { class: `item${it.done ? ' done' : ''}`, dataset: { id: it.id } },
+    handle && h('span', { class: 'handle', title: 'Ziehen zum Sortieren', 'aria-label': 'Ziehen zum Sortieren' }, '⠿'),
+    it.kind === 'todo'
+      ? h('input', { type: 'checkbox', class: 'check', checked: it.done || null, 'aria-label': 'Erledigt', onchange: (e) => app.actions.toggleDone(it.id, e.target.checked) })
+      : h('span', { class: 'muted', title: 'Notiz' }, '📝'),
+    h('div', { class: 'grow' },
+      h('div', { class: 'title', tabindex: 0, role: 'button', onclick: () => openItemEditor(ctx, it.id), onkeydown: (e) => { if (e.key === 'Enter') openItemEditor(ctx, it.id); } }, it.title || '(ohne Titel)'),
+      h('div', { class: 'meta' },
+        it.due_at && h('span', { class: `badge ${bucket}` }, `⏰ ${formatDue(it.due_at, it.due_has_time)}`),
+        it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
+        showProject && h('span', null, p ? [h('span', { class: `dot ${colorClass(p.color)}` }), ' ', p.name] : '🔒 privat'),
+        it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
+        (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
+        it.body && h('span', null, '≡'),
+        app.attachmentsOf(it.id).length > 0 && h('span', null, `📎${app.attachmentsOf(it.id).length}`))));
+}
+
+function toLocalInputs(iso) {
+  if (!iso) return { d: '', t: '' };
+  const x = new Date(iso); const p2 = (n) => String(n).padStart(2, '0');
+  return { d: `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`, t: `${p2(x.getHours())}:${p2(x.getMinutes())}` };
+}
+export function fromLocalInputs(d, t) {
+  if (!d) return { due_at: null, due_has_time: false };
+  const [y, m, day] = d.split('-').map(Number);
+  const [hh, mm] = t ? t.split(':').map(Number) : [0, 0];
+  const dt = new Date(y, m - 1, day, hh, mm, 0, 0);
+  return Number.isNaN(dt.getTime()) ? { due_at: null, due_has_time: false } : { due_at: dt.toISOString(), due_has_time: !!t };
+}
+
+export function openItemEditor(ctx, id) {
+  const { app } = ctx;
+  const it = app.S.items.find((x) => x.id === id);
+  if (!it) return;
+  modal(it.kind === 'note' ? 'Notiz' : 'Todo', (body, close) => {
+    const dt = toLocalInputs(it.due_at);
+    const title = h('input', { value: it.title, maxlength: 500 });
+    const text = h('textarea', { rows: 8, maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
+    text.value = it.body;
+    const preview = h('div', { class: 'md card' });
+    const showPreview = () => { preview.replaceChildren(); preview.append(mdBox(text.value)); };
+    const kind = h('select', null, h('option', { value: 'todo' }, 'Todo'), h('option', { value: 'note' }, 'Notiz'));
+    kind.value = it.kind;
+    const proj = h('select', null, h('option', { value: '' }, '🔒 Privat (kein Projekt)'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
+    proj.value = it.project_id || '';
+    const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
+    const prio = h('select', null, h('option', { value: '0' }, 'Normal'), h('option', { value: '1' }, 'Wichtig'), h('option', { value: '2' }, 'Dringend'));
+    prio.value = String(it.priority || 0);
+    const tags = h('input', { value: (it.tags || []).join(' '), placeholder: 'tag1 tag2' });
+    const est = h('input', { type: 'number', min: 1, max: 10080, value: it.est_minutes ?? '', placeholder: 'Minuten' });
+    const done = h('input', { type: 'checkbox', checked: it.done || null });
+    const todoOnly = h('div', null,
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', time)),
+        h('div', { class: 'grow' }, field('Geschätzt', est))),
+      h('label', { class: 'row' }, done, 'Erledigt'));
+    const sync = () => { todoOnly.hidden = kind.value === 'note'; };
+    kind.addEventListener('change', sync); sync();
+
+    const save = async () => {
+      const dd = fromLocalInputs(date.value, time.value);
+      const patch = {
+        kind: kind.value, title: title.value.trim(), body: text.value, project_id: proj.value || null, priority: +prio.value,
+        tags: tags.value.split(/[\s,]+/).map((x) => x.replace(/^#/, '').toLowerCase()).filter(Boolean).slice(0, 20),
+        est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null, done: done.checked, ...dd,
+      };
+      if (!patch.title && !patch.body) { toast('Titel oder Text fehlt', 'error'); return; }
+      await app.actions.updateItem(it.id, patch);
+      close();
+    };
+    const del = async () => { if (await confirmDialog('Eintrag löschen?')) { await app.actions.deleteItem(it.id); close(); } };
+    const mail = () => sendByEmail(it.title || 'Notiz', itemMailText({ ...it, title: title.value, body: text.value }, it.project_id ? app.projectById(it.project_id) : null), { toast });
+
+    body.append(
+      field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
+      field('Text', text), h('div', { class: 'row' }, h('button', { onclick: showPreview }, 'Vorschau')), preview,
+      todoOnly,
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Priorität', prio)), h('div', { class: 'grow' }, field('Tags', tags))),
+      attachmentsBlock(ctx, { item_id: it.id }),
+      h('div', { class: 'row between' },
+        h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { onclick: mail }, '✉ Per E-Mail senden')),
+        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))));
+  });
+}
+
+// Anhänge (Fotos, Dokumente) – benötigen Verbindung, da Dateien direkt in den Storage gehen
+export function attachmentsBlock(ctx, scope) {
+  const { app, api } = ctx;
+  const box = h('div', { class: 'card' });
+  const list = () => scope.item_id ? app.attachmentsOf(scope.item_id) : app.projectAttachments(scope.project_id);
+  const render = () => {
+    box.replaceChildren(h('h3', null, 'Fotos und Dokumente'));
+    for (const a of list()) {
+      box.append(h('div', { class: 'attach' },
+        h('span', { class: 'grow' }, `${a.mime.startsWith('image/') ? '🖼' : '📄'} ${a.name} `, h('span', { class: 'muted small' }, formatBytes(a.size_bytes))),
+        h('button', { onclick: async () => { try { window.open(await api.signedUrl(a.path, 300), '_blank', 'noopener'); } catch { toast('Datei nicht verfügbar (offline?)', 'error'); } } }, 'Öffnen'),
+        h('button', { onclick: async () => {
+          if (!(await confirmDialog(`«${a.name}» löschen?`))) return;
+          await ctx.sync.mutate('attachments', { id: a.id, deleted_at: new Date().toISOString() });
+          api.removeFile(a.path).catch(() => {});
+          await app.reload(); render();
+        } }, '✕')));
+    }
+    if (!list().length) box.append(h('p', { class: 'muted small' }, 'Noch keine Anhänge.'));
+    const input = h('input', { type: 'file', multiple: true, accept: 'image/*,application/pdf,.txt,.md,.docx,.xlsx', onchange: async () => {
+      for (const f of input.files) {
+        if (!ALLOWED_MIME.includes(f.type)) { toast(`«${f.name}»: Dateityp nicht erlaubt`, 'error'); continue; }
+        if (f.size > MAX_UPLOAD) { toast(`«${f.name}»: grösser als 10 MB`, 'error'); continue; }
+        const id = uuid();
+        const path = `${api.user.id}/${id}-${safeFileName(f.name)}`;
+        try {
+          await api.upload(path, f, f.type);
+          await ctx.sync.mutate('attachments', { id, ...scope, path, name: f.name.slice(0, 200), mime: f.type, size_bytes: f.size });
+          toast(`«${f.name}» hochgeladen`, 'ok');
+        } catch (e) { toast(`Upload fehlgeschlagen: ${e.message}`, 'error'); }
+      }
+      input.value = ''; await app.reload(); render();
+    } });
+    box.append(h('div', { class: 'row' }, input, h('span', { class: 'muted small' }, 'Foto direkt aufnehmen: Kamera-Auswahl im Dateidialog (Handy).')));
+  };
+  render();
+  return box;
+}
+
+export { esc };

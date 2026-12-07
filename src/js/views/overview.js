@@ -1,0 +1,54 @@
+import { h, mount, colorClass } from '../ui.js';
+import { itemRow } from '../components.js';
+import { dueBucket, startOfDay, sortByKey } from '../util.js';
+import { enableDnd } from '../dnd.js';
+
+export function renderOverview(root, ctx, route) {
+  const { app } = ctx;
+  const f = ctx.filters.overview ||= { scope: 'all', kind: 'todo', showDone: false };
+  const scopeSel = h('select', { 'aria-label': 'Bereich', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
+    h('option', { value: 'all' }, 'Alle'), h('option', { value: 'private' }, '🔒 Privat (ohne Projekt)'),
+    app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
+  scopeSel.value = f.scope;
+  const tab = (k, label) => h('button', { class: f.kind === k ? 'active' : '', onclick: () => { f.kind = k; ctx.rerender(); } }, label);
+
+  const inScope = (i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope);
+  const all = app.S.items.filter(inScope).filter((i) => i.kind === f.kind);
+  const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), h('div', { class: 'row' }, scopeSel)),
+    h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen'))];
+
+  if (f.kind === 'note') {
+    const notes = all.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+    kids.push(h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.map((n) => itemRow(ctx, n, { showProject: true }))) : h('p', { class: 'empty' }, 'Keine Notizen. Oben erfassen mit «Text /notiz».')));
+    mount(root, ...kids); return;
+  }
+
+  const open = all.filter((i) => !i.done);
+  const now = new Date();
+  const sections = [
+    ['overdue', 'Überfällig', open.filter((i) => dueBucket(i.due_at, now) === 'overdue')],
+    ['today', 'Heute', open.filter((i) => dueBucket(i.due_at, now) === 'today')],
+    ['soon', 'Diese Woche', open.filter((i) => dueBucket(i.due_at, now) === 'soon')],
+    ['later', 'Später', open.filter((i) => dueBucket(i.due_at, now) === 'later')],
+    ['none', 'Ohne Datum', open.filter((i) => !i.due_at)],
+  ];
+  for (const [key, label, list] of sections) {
+    if (!list.length && key !== 'none') continue;
+    list.sort(key === 'none' ? sortByKey : (a, b) => (a.due_at < b.due_at ? -1 : 1) || sortByKey(a, b));
+    kids.push(h('h2', null, `${label} `, h('span', { class: 'muted small' }, list.length)),
+      h('div', { class: `card dropzone`, dataset: { zone: key } }, list.length
+        ? h('ul', { class: 'list' }, list.map((i) => itemRow(ctx, i, { showProject: f.scope === 'all', handle: key === 'none' })))
+        : h('p', { class: 'empty' }, 'Nichts offen. 🎉')));
+  }
+  const done = all.filter((i) => i.done).sort((a, b) => ((a.done_at || '') < (b.done_at || '') ? 1 : -1));
+  kids.push(h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { f.showDone = !f.showDone; ctx.rerender(); } }, `${f.showDone ? '▾' : '▸'} Erledigt (${done.length})`)));
+  if (f.showDone) kids.push(h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((i) => itemRow(ctx, i, { showProject: true })))));
+  mount(root, ...kids);
+
+  // Sortieren nur in "Ohne Datum"
+  enableDnd(root, { zoneSelector: '[data-zone="none"]', onDrop: ({ id, before, after }) => {
+    const list = open.filter((i) => !i.due_at).sort(sortByKey);
+    app.actions.moveItem(id, { list, before, after });
+  } });
+  void startOfDay; void colorClass; void route;
+}
