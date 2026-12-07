@@ -24,21 +24,21 @@ export function renderProject(root, ctx, id) {
   const head = h('div', { class: 'row between' },
     h('div', { class: 'row' }, h('span', { class: `dot ${colorClass(p.color)}` }), h('h1', null, p.name)),
     h('div', { class: 'row' },
-      h('button', { onclick: () => copyTodosDialog(todos, p.name) }, '📋 Kopieren'),
-      h('button', { onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉ Senden'),
-      p.github_repo && h('button', { onclick: async (e) => {
+      h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(todos, p.name) }, '📋'),
+      h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉'),
+      p.github_repo && h('button', { title: 'todo.md als Draft-PR auf GitHub schreiben', onclick: async (e) => {
         e.target.disabled = true;
         try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
         catch (err) { toast(err.message, 'error'); } finally { e.target.disabled = false; }
-      } }, '⬆ todo.md als Draft-PR'),
-      h('button', { onclick: () => projectSettings(ctx, p) }, '⚙')));
+      } }, '⬆ todo.md'),
+      h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, '⚙')));
 
   let content;
   if (tab === 'todos') {
-    content = [h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: true }))) : h('p', { class: 'empty' }, 'Keine offenen Todos. Oben im Eingabefeld erfassen.')),
+    content = [h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: true }))) : h('p', { class: 'empty' }, 'Keine offenen Todos. Mit dem + unten erfassen.')),
       done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t))))) : null];
   } else if (tab === 'notes') {
-    content = [h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((n) => itemRow(ctx, n))) : h('p', { class: 'empty' }, 'Keine Notizen. Erfassen mit «Text /notiz».'))];
+    content = [h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((n) => itemRow(ctx, n))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
   } else if (tab === 'files') {
     content = [attachmentsBlock(ctx, { project_id: id })];
   } else {
@@ -60,7 +60,7 @@ function linksCard(ctx, p) {
   const unlink = (field, what) => h('button', { class: 'icon-btn', title: `${what} entfernen`, 'aria-label': `${what} entfernen`, onclick: async () => { await app.actions.updateProject(p.id, { [field]: null }); await app.reload(); toast(`${what} entfernt`, 'ok'); } }, '✕');
   if (p.github_repo) rows.push(h('div', { class: 'row' }, '🐙 ', h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), unlink('github_repo', 'GitHub-Verknüpfung')));
   if (p.pc_folder) rows.push(h('div', { class: 'row' }, '📁 ', h('span', { class: 'kbd grow' }, p.pc_folder),
-    h('button', { class: 'ghost', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, 'Kopieren'), unlink('pc_folder', 'Ordner')));
+    h('button', { class: 'icon-btn', title: 'Pfad kopieren', 'aria-label': 'Pfad kopieren', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, '📋'), unlink('pc_folder', 'Ordner')));
   for (const [i, l] of links.entries()) {
     const u = safeUrl(l.url);
     if (!u) continue;

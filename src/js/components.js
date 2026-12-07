@@ -140,7 +140,7 @@ export function openItemEditor(ctx, id) {
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Priorität', prio)), h('div', { class: 'grow' }, h('div', { class: 'field' }, h('span', null, 'Tags'), te.el))),
       attachmentsBlock(ctx, { item_id: it.id }),
       h('div', { class: 'row between' },
-        h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { onclick: mail }, '✉ Per E-Mail senden')),
+        h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, '✉')),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
       doneBtn);
   });
@@ -156,8 +156,8 @@ export function attachmentsBlock(ctx, scope) {
     for (const a of list()) {
       box.append(h('div', { class: 'attach' },
         h('span', { class: 'grow' }, `${a.mime.startsWith('image/') ? '🖼' : '📄'} ${a.name} `, h('span', { class: 'muted small' }, formatBytes(a.size_bytes))),
-        h('button', { onclick: async () => { try { window.open(await api.signedUrl(a.path, 300), '_blank', 'noopener'); } catch { toast('Datei nicht verfügbar (offline?)', 'error'); } } }, 'Öffnen'),
-        h('button', { onclick: async () => {
+        h('button', { class: 'icon-btn', title: 'Öffnen', 'aria-label': 'Öffnen', onclick: async () => { try { window.open(await api.signedUrl(a.path, 300), '_blank', 'noopener'); } catch { toast('Datei nicht verfügbar (offline?)', 'error'); } } }, '↗'),
+        h('button', { class: 'icon-btn', title: 'Löschen', 'aria-label': 'Löschen', onclick: async () => {
           if (!(await confirmDialog(`«${a.name}» löschen?`))) return;
           await ctx.sync.mutate('attachments', { id: a.id, deleted_at: new Date().toISOString() });
           api.removeFile(a.path).catch(() => {});
@@ -202,9 +202,9 @@ export function copyTodosDialog(todos, projectName = null) {
     [style, due, tags, onlyOpen, withTitle].forEach((e) => e.addEventListener('change', update));
     update();
     body.append(field('Format', style), h('div', { class: 'row' }, dueL, tagsL, openL, projectName ? titleL : null), field('Vorschau', out),
-      h('div', { class: 'row end' }, h('button', { onclick: close }, 'Schliessen'), h('button', { class: 'primary', onclick: async () => {
+      h('div', { class: 'row end' }, h('button', { onclick: close }, 'Schliessen'), h('button', { class: 'primary', title: 'Kopieren', 'aria-label': 'Kopieren', onclick: async () => {
         try { await navigator.clipboard.writeText(out.value); toast('In die Zwischenablage kopiert', 'ok'); close(); }
         catch { out.select(); toast('Automatisches Kopieren nicht möglich: Text ist markiert, bitte Strg+C drücken', 'error'); }
-      } }, '📋 Kopieren')));
+      } }, '📋')));
   });
 }

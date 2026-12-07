@@ -17,12 +17,12 @@ export function renderOverview(root, ctx, route) {
   const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), h('div', { class: 'row' }, scopeSel)),
     h('div', { class: 'row between' }, h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
-      f.kind === 'todo' && h('button', { onclick: () => copyTodosDialog(all, f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name) }, '📋 Kopieren')),
+      f.kind === 'todo' && h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(all, f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name) }, '📋')),
     tagBar(ctx, scoped, f)];
 
   if (f.kind === 'note') {
     const notes = all.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
-    kids.push(h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.map((n) => itemRow(ctx, n, { showProject: true }))) : h('p', { class: 'empty' }, 'Keine Notizen. Oben erfassen mit «Text /notiz».')));
+    kids.push(h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.map((n) => itemRow(ctx, n, { showProject: true }))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).')));
     mount(root, ...kids); return;
   }
 

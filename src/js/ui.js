@@ -32,14 +32,14 @@ export function toast(msg, kind = 'info', action = null) {
   toastTimer = setTimeout(() => t.classList.remove('show'), action ? 7000 : kind === 'error' ? 6000 : 2800);
 }
 
-export function modal(title, build) {
+export function modal(title, build, { small = false } = {}) {
   const prevFocus = document.activeElement;
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); prevFocus?.focus?.(); };
   const onKey = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.overlay')].pop() === overlay) close(); };
   const body = h('div', { class: 'modal-body' });
   const overlay = h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } },
-    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'modal-head' }, h('h2', null, title), h('button', { class: 'icon-btn', 'aria-label': 'Schliessen', onclick: close }, '✕')),
+    h('div', { class: `modal${small ? ' sm' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: 'modal-head' }, h('h2', null, title), h('button', { class: 'icon-btn', title: 'Schliessen', 'aria-label': 'Schliessen', onclick: close }, '✕')),
       body));
   document.body.append(overlay);
   document.addEventListener('keydown', onKey);
