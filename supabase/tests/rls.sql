@@ -83,6 +83,16 @@ end $$;
 -- Check-Constraints
 select pg_temp.expect_fail($q$insert into public.items (id, title, kind, done) values (gen_random_uuid(), 'x', 'note', true)$q$, 'Notiz darf nicht erledigt sein');
 select pg_temp.expect_fail($q$insert into public.projects (id, name, github_repo) values (gen_random_uuid(), 'x', 'https://evil')$q$, 'github_repo Format');
+select pg_temp.expect_fail($q$insert into public.items (id, title, kind, recur) values (gen_random_uuid(), 'x', 'note', 'weekly')$q$, 'Wiederholung nur bei Todos');
+select pg_temp.expect_fail($q$insert into public.items (id, title, kind, recur) values (gen_random_uuid(), 'x', 'todo', 'daily')$q$, 'Wiederholung nur wöchentlich/monatlich');
+select pg_temp.expect_fail($q$insert into public.items (id, title, kind, done_note) values (gen_random_uuid(), 'x', 'note', 'erledigt')$q$, 'Erledigt-Notiz nur bei Todos');
+insert into public.items (id, title, kind, recur, due_at) values
+  ('20000000-0000-0000-0000-000000000004', 'Wiederkehrend', 'todo', 'weekly', now());
+update public.items set done = true, done_note = 'erledigt am Wochenende' where id = '20000000-0000-0000-0000-000000000004';
+do $$ declare n text; begin
+  select done_note into n from public.items where id = '20000000-0000-0000-0000-000000000004';
+  if n <> 'erledigt am Wochenende' then raise exception 'done_note nicht gespeichert'; end if;
+end $$;
 
 -- Repos ausblenden: nur "hidden" der eigenen Zeile änderbar
 reset role;

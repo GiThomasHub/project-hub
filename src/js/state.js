@@ -15,6 +15,21 @@ export function createState({ sync, store, api }) {
     notify();
   }
 
+  // Nächste Fälligkeit für wiederholende Todos: wöchentlich +7 Tage, monatlich +1 Monat
+  // (auf den letzten Tag des Zielmonats begrenzt, z. B. 31. Jan. -> 28./29. Feb.).
+  function nextDue(iso, recur) {
+    const d = new Date(iso);
+    if (recur === 'weekly') { d.setUTCDate(d.getUTCDate() + 7); return d.toISOString(); }
+    if (recur === 'monthly') {
+      const day = d.getUTCDate();
+      d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+      const daysInMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      d.setUTCDate(Math.min(day, daysInMonth));
+      return d.toISOString();
+    }
+    return iso;
+  }
+
   const projectById = (id) => S.projects.find((p) => p.id === id);
   const itemsOf = (projectId, kind) => S.items.filter((i) => i.project_id === projectId && (!kind || i.kind === kind)).sort(sortByKey);
   const attachmentsOf = (itemId) => S.attachments.filter((a) => a.item_id === itemId);
@@ -53,6 +68,19 @@ export function createState({ sync, store, api }) {
       const cur = S.items.find((i) => i.id === id);
       const p = { ...patch };
       if ((patch.kind || cur?.kind) === 'note') { p.done = false; p.due_at = null; p.due_has_time = false; }
+      // Wiederholendes Todo: statt dauerhaft abzuhaken, Fälligkeit vorrücken und offen lassen.
+      // Gilt unabhängig davon, ob über den Haken in der Liste oder über den Layover erledigt gesetzt wird.
+      const recur = patch.recur !== undefined ? patch.recur : cur?.recur;
+      const dueAt = patch.due_at !== undefined ? patch.due_at : cur?.due_at;
+      if (p.done === true && (patch.kind || cur?.kind) === 'todo' && recur && recur !== 'none' && dueAt) {
+        p.done = false;
+        p.due_at = nextDue(dueAt, recur);
+        if (p.done_note) {
+          const stamp = new Date().toLocaleDateString('de-CH');
+          p.body = `${patch.body !== undefined ? patch.body : cur.body || ''}\n\n✓ ${stamp}: ${p.done_note}`.trim();
+          delete p.done_note;
+        }
+      }
       const r = await sync.mutate('items', { id, ...p });
       await reload();
       return r;

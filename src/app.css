@@ -19,6 +19,7 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 button.ghost { border-color: transparent; background: transparent; }
 button:disabled { opacity: .5; cursor: default; }
 .icon-btn { min-width: 36px; padding: 4px 8px; border-color: transparent; background: transparent; }
+.icon-btn.active { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
 input, select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-height: 36px; }
 textarea { resize: vertical; min-height: 90px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
