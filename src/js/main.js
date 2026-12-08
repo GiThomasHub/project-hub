@@ -63,7 +63,10 @@ function startApp() {
         h('div', { class: 'row end' }, h('button', { class: 'primary', onclick: submit }, '＋ Erfassen')));
     }, { small: true });
   }
-  const fab = h('button', { class: 'fab primary', title: 'Schnell erfassen', 'aria-label': 'Schnell erfassen', onclick: openQuickCapture }, '+');
+  const fab = h('button', {
+    class: 'fab primary', title: 'Schnell erfassen', 'aria-label': 'Schnell erfassen', onclick: openQuickCapture,
+    html: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  });
 
   const navItems = [['#/overview', '📋', 'Übersicht'], ['#/planner', '🗓', 'Planung'], ['#/projects', '📁', 'Projekte'], ['#/github', '🐙', 'GitHub'], ['#/settings', '⚙', 'Einstellungen']];
   const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, navItems.map(([href, icon, label]) => h('a', { href, dataset: { href } }, h('span', null, icon), h('span', null, label))));

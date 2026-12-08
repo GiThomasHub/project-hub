@@ -44,7 +44,9 @@ export function modal(title, build, { small = false } = {}) {
   document.body.append(overlay);
   document.addEventListener('keydown', onKey);
   build(body, close);
-  overlay.querySelector('input,textarea,select,button.primary')?.focus();
+  // Auf Touch-Geräten nicht automatisch fokussieren: sonst fährt die Tastatur gleichzeitig
+  // mit der Modal-Animation hoch, was ruckelig wirkt. Tastatur erscheint erst bei Antippen.
+  if (!matchMedia('(pointer: coarse)').matches) overlay.querySelector('input,textarea,select,button.primary')?.focus();
   return close;
 }
 

@@ -121,7 +121,7 @@ def main():
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             assert [r for r in tables['items'].values() if r['title'].startswith('Idee')][0]['tags'] == ['backend']
             # Erledigt-Button zuunterst
-            page.click('.tabs button:has-text("Todos")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
+            page.click('.tabs button:has-text("Checkliste")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
             assert page.locator('.modal input[type=checkbox]').count() == 0
             btn = page.locator('.modal .btn-done'); assert 'on' not in (btn.get_attribute('class') or '').split()
             btn.click(); page.wait_for_timeout(300)
