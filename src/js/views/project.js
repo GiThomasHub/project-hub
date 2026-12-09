@@ -23,19 +23,21 @@ export function renderProject(root, ctx, id) {
   const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
   const head = h('div', { class: 'row between' },
     h('div', { class: 'row' }, h('span', { class: `dot ${colorClass(p.color)}` }), h('h1', null, p.name)),
-    h('div', { class: 'row' },
-      h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(todos, p.name) }, '📋'),
-      h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉'),
-      p.github_repo && h('button', { title: 'todo.md als Draft-PR auf GitHub schreiben', onclick: async (e) => {
-        e.target.disabled = true;
-        try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
-        catch (err) { toast(err.message, 'error'); } finally { e.target.disabled = false; }
-      } }, '⬆ todo.md'),
-      h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, '⚙')));
+    h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, '⚙'));
+
+  const todoActions = h('div', { class: 'row end' },
+    h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(todos, p.name) }, '📋'),
+    h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉'),
+    p.github_repo && h('button', { title: 'todo.md als Draft-PR auf GitHub schreiben', onclick: async (e) => {
+      e.target.disabled = true;
+      try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
+      catch (err) { toast(err.message, 'error'); } finally { e.target.disabled = false; }
+    } }, '⬆ todo.md'));
 
   let content;
   if (tab === 'todos') {
-    content = [h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: true }))) : h('p', { class: 'empty' }, 'Keine offenen Todos. Mit dem + unten erfassen.')),
+    content = [todoActions,
+      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: true }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
       done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t))))) : null];
   } else if (tab === 'notes') {
     content = [h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((n) => itemRow(ctx, n))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
@@ -47,7 +49,7 @@ export function renderProject(root, ctx, id) {
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
     p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p),
-    h('div', { class: 'tabs' }, tabBtn('todos', `Todos (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
+    h('div', { class: 'tabs' }, tabBtn('todos', `Checkliste (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
   if (tab === 'todos') enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });

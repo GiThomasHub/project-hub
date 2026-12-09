@@ -122,7 +122,7 @@ def main():
             assert [r for r in tables['items'].values() if r['title'].startswith('Idee')][0]['tags'] == ['backend']
             # Erledigt-Button zuunterst: Notizfeld erscheint erst beim Auf-Erledigt-Setzen im Layover,
             # Persistenz (inkl. Notiz) erst über "Speichern" (nicht sofort beim Klick auf den Button)
-            page.click('.tabs button:has-text("Todos")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
+            page.click('.tabs button:has-text("Checkliste")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
             assert page.locator('.modal input[type=checkbox]').count() == 0
             assert not page.locator('.modal textarea[placeholder*="Was wurde gemacht"]').is_visible()
             btn = page.locator('.modal .btn-done'); assert 'on' not in (btn.get_attribute('class') or '').split()

@@ -20,8 +20,12 @@ button.ghost { border-color: transparent; background: transparent; }
 button:disabled { opacity: .5; cursor: default; }
 .icon-btn { min-width: 36px; padding: 4px 8px; border-color: transparent; background: transparent; }
 .icon-btn.active { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
-input, select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-height: 36px; }
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-height: 36px;
+  font-size: 16px; /* >=16px verhindert den iOS-Safari-Auto-Zoom beim Fokussieren */
+}
 textarea { resize: vertical; min-height: 90px; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 a { color: var(--accent); }
 h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.2rem 0 .5rem; } h3 { font-size: 1rem; margin: .8rem 0 .3rem; }
@@ -47,20 +51,22 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .sync.offline { color: var(--warn); } .sync.error, .sync.auth { color: var(--danger); }
 
 /* Schnell erfassen: schwebender Button statt fixer Leiste auf jeder Seite (öffnet ein kleines Fenster/Modal) */
-.fab { position: fixed; right: 18px; bottom: 18px; z-index: 30; width: 56px; height: 56px; min-height: 0; padding: 0;
-  border-radius: 50%; font-size: 1.7rem; line-height: 1; display: flex; align-items: center; justify-content: center;
+.fab { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 30; width: 56px; height: 56px; min-height: 0; padding: 0;
+  border-radius: 50%; line-height: 1; display: flex; align-items: center; justify-content: center;
   box-shadow: 0 3px 12px rgba(0,0,0,.3); }
+.fab svg { display: block; }
 @media (max-width: 760px) {
   .wrap { padding: 0 12px 70px; }
   .header { padding-top: 12px; }
   .nav { position: fixed; bottom: 0; left: 0; right: 0; flex-wrap: nowrap; justify-content: space-around; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); z-index: 20; }
   .nav a { flex: 1; flex-direction: column; border-radius: 8px; font-size: .7rem; gap: 2px; padding: 6px 2px; text-align: center; }
   .footer { padding-bottom: 12px; }
-  .fab { right: 14px; bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .fab { left: auto; transform: none; right: 14px; bottom: calc(68px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 420px) {
   .wrap { padding: 0 8px 70px; }
-  .fab { width: 52px; height: 52px; font-size: 1.5rem; }
+  .fab { width: 52px; height: 52px; }
+  .fab svg { width: 24px; height: 24px; }
   .planner { grid-template-columns: 1fr; }
 }
 
