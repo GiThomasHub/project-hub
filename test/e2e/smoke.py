@@ -120,19 +120,39 @@ def main():
             assert page.locator('.modal .chip.tag').count() == 1
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             assert [r for r in tables['items'].values() if r['title'].startswith('Idee')][0]['tags'] == ['backend']
-            # Erledigt-Button zuunterst
+            # Erledigt-Button zuunterst: Notizfeld erscheint erst beim Auf-Erledigt-Setzen im Layover,
+            # Persistenz (inkl. Notiz) erst über "Speichern" (nicht sofort beim Klick auf den Button)
             page.click('.tabs button:has-text("Checkliste")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
             assert page.locator('.modal input[type=checkbox]').count() == 0
+            assert not page.locator('.modal textarea[placeholder*="Was wurde gemacht"]').is_visible()
             btn = page.locator('.modal .btn-done'); assert 'on' not in (btn.get_attribute('class') or '').split()
-            btn.click(); page.wait_for_timeout(300)
+            btn.click()
             assert 'on' in btn.get_attribute('class').split()
-            assert [r for r in tables['items'].values() if r['title'] == 'Zweites Todo'][0]['done'] is True
-            page.click('.modal button:has-text("Abbrechen")')
+            assert page.locator('.modal textarea[placeholder*="Was wurde gemacht"]').is_visible()
+            assert [r for r in tables['items'].values() if r['title'] == 'Zweites Todo'][0]['done'] is not True, 'darf erst bei Speichern persistieren'
+            page.fill('.modal textarea[placeholder*="Was wurde gemacht"]', 'erledigt am Montag')
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            row = [r for r in tables['items'].values() if r['title'] == 'Zweites Todo'][0]
+            assert row['done'] is True and row['done_note'] == 'erledigt am Montag', row
+            # Wiederholung: wöchentliches Todo mit Fälligkeit bleibt beim Erledigen offen, Fälligkeit rückt 7 Tage vor
+            page.locator('.item:has-text("Drittes Todo") .title').click(); page.wait_for_selector('.modal')
+            page.fill('.modal input[type=date]', '2026-12-10')
+            page.select_option('.modal select[aria-label="Wiederholung"]', 'weekly')
+            page.click('.modal .btn-done'); page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            rec = [r for r in tables['items'].values() if r['title'] == 'Drittes Todo'][0]
+            assert rec['done'] is False and rec['recur'] == 'weekly' and rec['due_at'].startswith('2026-12-17'), rec
             # GitHub-Verknüpfung entfernen
             page.click('button[title="Projekt-Einstellungen"]'); page.wait_for_selector('.modal')
             page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
             page.click('button[aria-label="GitHub-Verknüpfung entfernen"]'); page.wait_for_timeout(300)
             assert page.locator('a:has-text("GiThomasHub/demo")').count() == 0
+            # Projekte: nicht verschiebbar by default, erst im Sortiermodus (✏️-Button)
+            page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.item:has-text("Alpha")')
+            assert page.locator('.handle').count() == 0
+            page.click('button[title="Sortieren"]'); page.wait_for_timeout(100)
+            assert page.locator('.handle').count() == 1
+            page.click('button[title="Sortieren beenden"]'); page.wait_for_timeout(100)
+            assert page.locator('.handle').count() == 0
             # Planer: 3 Tage, Mehr/Weniger, Drop setzt das Datum
             page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
             assert page.locator('.daycol').count() == 3

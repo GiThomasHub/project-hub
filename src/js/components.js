@@ -28,11 +28,13 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
       h('div', { class: 'meta' },
         it.due_at && h('span', { class: `badge ${bucket}` }, `⏰ ${formatDue(it.due_at, it.due_has_time)}`),
         it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
+        it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, it.recur === 'weekly' ? '🔁 wöchentlich' : '🔁 monatlich'),
         showProject && h('span', null, p ? [h('span', { class: `dot ${colorClass(p.color)}` }), ' ', p.name] : '🔒 privat'),
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
         it.body && h('span', null, '≡'),
-        app.attachmentsOf(it.id).length > 0 && h('span', null, `📎${app.attachmentsOf(it.id).length}`))),
+        app.attachmentsOf(it.id).length > 0 && h('span', null, `📎${app.attachmentsOf(it.id).length}`)),
+      it.done && it.done_note && h('div', { class: 'muted small' }, `✓ ${it.done_note}`)),
     h('button', { class: 'icon-btn del', title: 'Löschen', 'aria-label': 'Löschen', onclick: async () => {
       await app.actions.deleteItem(it.id);
       toast('Gelöscht', 'info', { label: 'Rückgängig', onclick: () => app.actions.restoreItem(it.id) });
@@ -107,24 +109,34 @@ export function openItemEditor(ctx, id) {
     const known = [...new Set(app.S.items.filter((x) => x.project_id === it.project_id).flatMap((x) => x.tags || []))].sort().slice(0, 20);
     const te = tagEditor(it.tags || [], known);
     const est = h('input', { type: 'number', min: 1, max: 10080, value: it.est_minutes ?? '', placeholder: 'Minuten' });
+    const recur = h('select', { 'aria-label': 'Wiederholung' }, h('option', { value: 'none' }, 'Keine'), h('option', { value: 'weekly' }, 'Wöchentlich'), h('option', { value: 'monthly' }, 'Monatlich'));
+    recur.value = it.recur || 'none';
+    const doneNote = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Was wurde gemacht? (optional)' }, it.done_note || '');
+    doneNote.value = it.done_note || '';
+    const doneNoteField = field('Notiz zu «Erledigt» (optional)', doneNote);
+    // .field setzt display:block, darum reicht das hidden-Attribut hier nicht (siehe app.css) -- explizit per Inline-Style.
+    const showDoneNote = (show) => { doneNoteField.style.display = show ? '' : 'none'; };
     let isDone = !!it.done;
-    const doneBtn = h('button', { type: 'button', class: `btn-done${isDone ? ' on' : ''}`, 'aria-pressed': String(isDone), onclick: async () => {
+    const doneBtn = h('button', { type: 'button', class: `btn-done${isDone ? ' on' : ''}`, 'aria-pressed': String(isDone), onclick: () => {
       isDone = !isDone; doneBtn.classList.toggle('on', isDone); doneBtn.setAttribute('aria-pressed', String(isDone));
       doneBtn.textContent = isDone ? '✓ Erledigt' : 'Erledigt';
-      await app.actions.updateItem(it.id, { done: isDone });
+      showDoneNote(isDone);
     } }, isDone ? '✓ Erledigt' : 'Erledigt');
+    showDoneNote(isDone);
     const todoOnly = h('div', null,
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', time)),
-        h('div', { class: 'grow' }, field('Geschätzt', est))));
-    const sync = () => { todoOnly.hidden = kind.value === 'note'; doneBtn.hidden = kind.value === 'note'; };
+        h('div', { class: 'grow' }, field('Geschätzt', est))),
+      field('Wiederholung', recur));
+    const sync = () => { todoOnly.hidden = kind.value === 'note'; doneBtn.hidden = kind.value === 'note'; showDoneNote(kind.value === 'todo' && isDone); };
     kind.addEventListener('change', sync); sync();
 
     const save = async () => {
       const dd = fromLocalInputs(date.value, time.value);
       const patch = {
         kind: kind.value, title: title.value.trim(), body: text.value, project_id: proj.value || null, priority: +prio.value,
-        tags: te.get(),
-        est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null, done: kind.value === 'todo' && isDone, ...dd,
+        tags: te.get(), recur: kind.value === 'todo' ? recur.value : 'none',
+        est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null,
+        done: kind.value === 'todo' && isDone, done_note: kind.value === 'todo' && isDone ? (doneNote.value.trim() || null) : null, ...dd,
       };
       if (!patch.title && !patch.body) { toast('Titel oder Text fehlt', 'error'); return; }
       await app.actions.updateItem(it.id, patch);
@@ -143,7 +155,7 @@ export function openItemEditor(ctx, id) {
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, '✉')),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
-      doneBtn);
+      doneBtn, doneNoteField);
   });
 }
 
