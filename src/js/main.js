@@ -48,6 +48,17 @@ function startApp() {
       app.S.projects.filter((p) => p.status !== 'archived').map((p) => h('option', { value: p.id }, p.name)));
     const m = /^#\/project\/([0-9a-f-]{36})/.exec(location.hash);
     if (m && [...sel.options].some((o) => o.value === m[1])) sel.value = m[1];
+    // Gruppe: nur relevant, wenn das gewählte Projekt bereits Gruppen hat (sonst bleibt das Feld versteckt).
+    const group = h('select', { 'aria-label': 'Gruppe' });
+    const groupField = field('Gruppe', group);
+    const refreshGroups = () => {
+      const pid = sel.value || null;
+      const groups = pid ? app.groupsOf(pid) : [];
+      groupField.style.display = pid && groups.length ? '' : 'none';
+      group.replaceChildren(h('option', { value: '' }, 'Allgemein'), ...groups.map((g) => h('option', { value: g.id }, g.name)));
+    };
+    sel.addEventListener('change', refreshGroups);
+    refreshGroups();
     // Textarea statt Input: wächst beim Tippen mit (bis max. ca. 4 Zeilen, siehe .quick-input in app.css),
     // damit längerer Text auf Mobile nicht im einzeiligen Feld wegscrollt. Enter sendet weiterhin ab,
     // Umschalt+Enter fügt wie bei einer normalen Textarea einen Zeilenumbruch ein.
@@ -57,7 +68,7 @@ function startApp() {
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } } });
     const submit = async () => {
       if (!input.value.trim()) return;
-      const r = await app.actions.addQuick(input.value, sel.value || null);
+      const r = await app.actions.addQuick(input.value, sel.value || null, group.value || null);
       if (r.error) return toast(r.error, 'error');
       input.value = ''; input.style.height = 'auto'; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok'); input.focus();
     };
@@ -65,6 +76,7 @@ function startApp() {
       body.append(
         field('Titel', input, 'Notiz statt Todo: /notizen anhängen'),
         field('Zuordnung', sel),
+        groupField,
         h('div', { class: 'row end' }, h('button', { class: 'primary', onclick: submit }, '＋ Erfassen')));
     }, { small: true });
   }
