@@ -4,6 +4,7 @@ import { idbStore } from './store.js';
 import { createSync } from './sync.js';
 import { createState } from './state.js';
 import { h, mount, modal, field, toast } from './ui.js';
+import { icon, iconEl } from './icons.js';
 import { renderLogin } from './views/login.js';
 import { renderOverview } from './views/overview.js';
 import { renderProjects } from './views/projects.js';
@@ -43,18 +44,22 @@ function startApp() {
   // Schnellerfassung: öffnet ein kleines Fenster (Modal) statt einer fixen Leiste auf jeder Seite.
   // Standardzuordnung: im Projekt das Projekt, sonst Privat.
   function openQuickCapture() {
-    const sel = h('select', { 'aria-label': 'Zuordnung' }, h('option', { value: '' }, '🔒 Privat'),
+    const sel = h('select', { 'aria-label': 'Zuordnung' }, h('option', { value: '' }, 'Privat'),
       app.S.projects.filter((p) => p.status !== 'archived').map((p) => h('option', { value: p.id }, p.name)));
     const m = /^#\/project\/([0-9a-f-]{36})/.exec(location.hash);
     if (m && [...sel.options].some((o) => o.value === m[1])) sel.value = m[1];
-    const input = h('input', { type: 'text', maxlength: 600, enterkeyhint: 'done', autocomplete: 'off',
+    // Textarea statt Input: wächst beim Tippen mit (bis max. ca. 4 Zeilen, siehe .quick-input in app.css),
+    // damit längerer Text auf Mobile nicht im einzeiligen Feld wegscrollt. Enter sendet weiterhin ab,
+    // Umschalt+Enter fügt wie bei einer normalen Textarea einen Zeilenumbruch ein.
+    const input = h('textarea', { class: 'quick-input', rows: 1, maxlength: 600, enterkeyhint: 'done', autocomplete: 'off',
       placeholder: 'z. B. Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m',
-      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } } });
+      oninput: () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; },
+      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } } });
     const submit = async () => {
       if (!input.value.trim()) return;
       const r = await app.actions.addQuick(input.value, sel.value || null);
       if (r.error) return toast(r.error, 'error');
-      input.value = ''; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok'); input.focus();
+      input.value = ''; input.style.height = 'auto'; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok'); input.focus();
     };
     modal('Schnell erfassen', (body) => {
       body.append(
@@ -65,15 +70,15 @@ function startApp() {
   }
   const fab = h('button', {
     class: 'fab primary', title: 'Schnell erfassen', 'aria-label': 'Schnell erfassen', onclick: openQuickCapture,
-    html: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    html: icon('plus', { size: 26 }),
   });
 
-  const navItems = [['#/overview', '📋', 'Übersicht'], ['#/planner', '🗓', 'Planung'], ['#/projects', '📁', 'Projekte'], ['#/github', '🐙', 'GitHub'], ['#/settings', '⚙', 'Einstellungen']];
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, navItems.map(([href, icon, label]) => h('a', { href, dataset: { href } }, h('span', null, icon), h('span', null, label))));
+  const navItems = [['#/overview', 'clipboard', 'Übersicht'], ['#/planner', 'calendar', 'Planung'], ['#/projects', 'folder', 'Projekte'], ['#/github', 'code', 'GitHub'], ['#/settings', 'gear', 'Einstellungen']];
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, navItems.map(([href, ic, label]) => h('a', { href, dataset: { href } }, iconEl(ic), h('span', null, label))));
   const main = h('main', { class: 'main', id: 'main' });
   const versionEl = h('span', null, '');
   mount(root, h('div', { class: 'wrap' },
-    h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/overview', title: 'Zur Startseite' }, h('span', null, '✅'), h('span', null, 'Project-Hub')), nav),
+    h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/overview', title: 'Zur Startseite' }, iconEl('checkCircle'), h('span', null, 'Project-Hub')), nav),
     main,
     h('footer', { class: 'footer' }, syncLabel, versionEl, h('a', { href: 'https://github.com/GiThomasHub/project-hub', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub')),
     fab));

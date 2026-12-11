@@ -12,7 +12,7 @@ export function renderPlanner(root, ctx) {
   const now = new Date();
   const days = buildDays(now, f.start, f.count);
   const scopeSel = h('select', { 'aria-label': 'Projekt', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
-    h('option', { value: 'all' }, 'Alle Projekte'), h('option', { value: 'private' }, '🔒 Privat'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
+    h('option', { value: 'all' }, 'Alle Projekte'), h('option', { value: 'private' }, 'Privat'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
   scopeSel.value = f.scope;
   const todos = app.S.items.filter((i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope));
   const g = groupPlan(todos, now, days);

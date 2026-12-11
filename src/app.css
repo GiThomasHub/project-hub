@@ -20,6 +20,9 @@ button.ghost { border-color: transparent; background: transparent; }
 button:disabled { opacity: .5; cursor: default; }
 .icon-btn { min-width: 36px; padding: 4px 8px; border-color: transparent; background: transparent; }
 .icon-btn.active { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+.ico { display: inline-flex; vertical-align: -4px; }
+.ico svg { display: block; }
+.icon-btn .ico { vertical-align: -3px; }
 input:not([type=checkbox]):not([type=radio]), select, textarea {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-height: 36px;
   font-size: 16px; /* >=16px verhindert den iOS-Safari-Auto-Zoom beim Fokussieren */
@@ -117,6 +120,8 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .modal.sm { width: min(420px, 100%); }
 @media (min-width: 761px) { .overlay { align-items: center; } .modal { border-radius: 14px; } }
 .modal-head { display: flex; justify-content: space-between; align-items: center; } .modal-head h2 { margin: 0; }
+/* Schnell erfassen: wächst mit dem Text mit (JS setzt die Höhe anhand scrollHeight), bis max. ca. 4 Zeilen -- danach scrollt es. */
+.quick-input { resize: none; overflow-y: auto; max-height: 112px; }
 .modal-body { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 60; max-width: 90vw; }
 .toast.show { opacity: 1; } .toast.error { background: var(--danger); } .toast.ok { background: var(--ok); }

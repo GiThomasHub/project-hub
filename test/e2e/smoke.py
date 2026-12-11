@@ -63,17 +63,26 @@ def main():
             assert page.locator('.quick').count() == 0
 
             # Schnell erfassen: FAB öffnet ein kleines Fenster (Modal), Standard Privat ausserhalb eines Projekts
-            page.click('.fab'); page.wait_for_selector('.modal.sm input')
+            page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
             assert page.locator('.modal.sm select').input_value() == ''
+            # Feld wächst mit dem Text mit (max. ca. 4 Zeilen, siehe .quick-input)
+            qc = page.locator('.modal.sm textarea')
+            h0 = qc.evaluate('el => el.scrollHeight')
+            qc.fill('Zeile 1\nZeile 2\nZeile 3\nZeile 4\nZeile 5\nZeile 6')
+            h1 = qc.evaluate('el => el.clientHeight')
+            assert h1 > h0, (h0, h1)
+            max_h = qc.evaluate("el => parseFloat(getComputedStyle(el).maxHeight)")
+            assert h1 <= max_h + 1, (h1, max_h)  # deckelt bei ~4 Zeilen statt unbegrenzt zu wachsen
+            qc.fill('')
             page.keyboard.press('Escape'); page.wait_for_timeout(100)
 
             # Projekt anlegen (Projekte-Ansicht)
             page.click('.nav a[data-href="#/projects"]'); page.click('button:has-text("+ Projekt")'); page.fill('.modal input', 'Alpha'); page.click('.modal button.primary')
             page.wait_for_selector('h1:has-text("Alpha")')
-            page.click('.fab'); page.wait_for_selector('.modal.sm input')
+            page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
             assert page.locator('.modal.sm select option:checked').inner_text() == 'Alpha'  # im Projekt: Projekt vorgewählt
             assert 'notizen' in page.locator('.modal.sm small').inner_text()
-            q = page.locator('.modal.sm input')
+            q = page.locator('.modal.sm textarea')
             for t in ['Erstes Todo !!', 'Zweites Todo morgen 17:00 #x', 'Drittes Todo', 'Idee <img src=x onerror=window.__xss=1> /notizen']:
                 q.fill(t); q.press('Enter'); page.wait_for_timeout(150)
             page.keyboard.press('Escape'); page.wait_for_timeout(100)
@@ -89,6 +98,10 @@ def main():
             txt = page.locator('.modal textarea').input_value()
             assert '\n1. Erstes Todo' in txt and '\n3. Drittes Todo' in txt, txt
             page.click('.modal button:has-text("Schliessen")')
+            # Projekt-Checkliste: wie bei Projekten/Übersicht nicht verschiebbar by default, erst im Sortiermodus
+            assert page.locator('.handle').count() == 0
+            page.click('button[title="Sortieren"]'); page.wait_for_timeout(100)
+            assert page.locator('.handle').count() == 3
             # Drag-and-drop: drittes Todo an den Anfang
             h3 = page.locator('.item:has-text("Drittes Todo") .handle'); first = page.locator('.item:has-text("Erstes Todo")')
             hb, fb = h3.bounding_box(), first.bounding_box()
@@ -146,7 +159,7 @@ def main():
             page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
             page.click('button[aria-label="GitHub-Verknüpfung entfernen"]'); page.wait_for_timeout(300)
             assert page.locator('a:has-text("GiThomasHub/demo")').count() == 0
-            # Projekte: nicht verschiebbar by default, erst im Sortiermodus (✏️-Button)
+            # Projekte: nicht verschiebbar by default, erst im Sortiermodus (Stift-Icon-Button)
             page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.item:has-text("Alpha")')
             assert page.locator('.handle').count() == 0
             page.click('button[title="Sortieren"]'); page.wait_for_timeout(100)

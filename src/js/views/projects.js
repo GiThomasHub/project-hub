@@ -1,4 +1,5 @@
 import { h, mount, modal, field, colorClass, toast } from '../ui.js';
+import { iconEl } from '../icons.js';
 import { dueBucket } from '../util.js';
 import { enableDnd } from '../dnd.js';
 import { keyBetween } from '../fracindex.js';
@@ -20,7 +21,7 @@ export function renderProjects(root, ctx) {
   mount(root,
     h('div', { class: 'row between' }, h('h1', null, 'Projekte'),
       h('div', { class: 'row' },
-        h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Sortieren', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Sortieren', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, '✏️'),
+        h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Sortieren', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Sortieren', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, iconEl('pencil')),
         h('button', { class: 'primary', onclick: () => newProjectDialog(ctx) }, '+ Projekt'))),
     h('div', { class: 'card dropzone', dataset: { zone: 'projects' } }, rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'Noch keine Projekte.')),
     archived.length ? h('p', { class: 'muted small' }, `${archived.length} archiviert (im Projekt wieder aktivierbar)`) : null);

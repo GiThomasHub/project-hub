@@ -1,4 +1,5 @@
 import { h, modal, field, toast, confirmDialog, colorClass } from './ui.js';
+import { iconEl } from './icons.js';
 import { formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { itemMailText, sendByEmail } from './mail.js';
@@ -22,18 +23,18 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
     handle && h('span', { class: 'handle', title: 'Ziehen zum Sortieren', 'aria-label': 'Ziehen zum Sortieren' }, '⠿'),
     it.kind === 'todo'
       ? h('input', { type: 'checkbox', class: 'check', checked: it.done || null, 'aria-label': 'Erledigt', onchange: (e) => app.actions.toggleDone(it.id, e.target.checked) })
-      : h('span', { class: 'muted', title: 'Notiz' }, '📝'),
+      : h('span', { class: 'muted', title: 'Notiz' }, iconEl('note', { size: 16 })),
     h('div', { class: 'grow' },
       h('div', { class: 'title', tabindex: 0, role: 'button', onclick: () => openItemEditor(ctx, it.id), onkeydown: (e) => { if (e.key === 'Enter') openItemEditor(ctx, it.id); } }, it.title || '(ohne Titel)'),
       h('div', { class: 'meta' },
-        it.due_at && h('span', { class: `badge ${bucket}` }, `⏰ ${formatDue(it.due_at, it.due_has_time)}`),
+        it.due_at && h('span', { class: `badge ${bucket}` }, iconEl('clock', { size: 14 }), ` ${formatDue(it.due_at, it.due_has_time)}`),
         it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
-        it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, it.recur === 'weekly' ? '🔁 wöchentlich' : '🔁 monatlich'),
-        showProject && h('span', null, p ? [h('span', { class: `dot ${colorClass(p.color)}` }), ' ', p.name] : '🔒 privat'),
+        it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, iconEl('repeat', { size: 14 }), it.recur === 'weekly' ? ' wöchentlich' : ' monatlich'),
+        showProject && h('span', null, p ? [h('span', { class: `dot ${colorClass(p.color)}` }), ' ', p.name] : [iconEl('lock', { size: 14 }), ' privat']),
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
         it.body && h('span', null, '≡'),
-        app.attachmentsOf(it.id).length > 0 && h('span', null, `📎${app.attachmentsOf(it.id).length}`)),
+        app.attachmentsOf(it.id).length > 0 && h('span', null, iconEl('paperclip', { size: 14 }), app.attachmentsOf(it.id).length)),
       it.done && it.done_note && h('div', { class: 'muted small' }, `✓ ${it.done_note}`)),
     h('button', { class: 'icon-btn del', title: 'Löschen', 'aria-label': 'Löschen', onclick: async () => {
       await app.actions.deleteItem(it.id);
@@ -101,7 +102,7 @@ export function openItemEditor(ctx, id) {
     const showPreview = () => modal('Vorschau', (b) => b.append(text.value.trim() ? mdBox(text.value) : h('p', { class: 'muted' }, 'Kein Text.')));
     const kind = h('select', null, h('option', { value: 'todo' }, 'Todo'), h('option', { value: 'note' }, 'Notiz'));
     kind.value = it.kind;
-    const proj = h('select', null, h('option', { value: '' }, '🔒 Privat (kein Projekt)'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
+    const proj = h('select', null, h('option', { value: '' }, 'Privat (kein Projekt)'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
     proj.value = it.project_id || '';
     const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
     const prio = h('select', null, h('option', { value: '0' }, 'Normal'), h('option', { value: '1' }, 'Wichtig'), h('option', { value: '2' }, 'Dringend'));
@@ -153,7 +154,7 @@ export function openItemEditor(ctx, id) {
       h('div', { class: 'field' }, h('span', null, 'Tags'), te.el),
       attachmentsBlock(ctx, { item_id: it.id }),
       h('div', { class: 'row between' },
-        h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, '✉')),
+        h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
       doneBtn, doneNoteField);
   });
@@ -168,7 +169,7 @@ export function attachmentsBlock(ctx, scope) {
     box.replaceChildren(h('h3', null, 'Fotos und Dokumente'));
     for (const a of list()) {
       box.append(h('div', { class: 'attach' },
-        h('span', { class: 'grow' }, `${a.mime.startsWith('image/') ? '🖼' : '📄'} ${a.name} `, h('span', { class: 'muted small' }, formatBytes(a.size_bytes))),
+        h('span', { class: 'grow' }, iconEl(a.mime.startsWith('image/') ? 'image' : 'file', { size: 16 }), ` ${a.name} `, h('span', { class: 'muted small' }, formatBytes(a.size_bytes))),
         h('button', { class: 'icon-btn', title: 'Öffnen', 'aria-label': 'Öffnen', onclick: async () => { try { window.open(await api.signedUrl(a.path, 300), '_blank', 'noopener'); } catch { toast('Datei nicht verfügbar (offline?)', 'error'); } } }, '↗'),
         h('button', { class: 'icon-btn', title: 'Löschen', 'aria-label': 'Löschen', onclick: async () => {
           if (!(await confirmDialog(`«${a.name}» löschen?`))) return;
@@ -218,6 +219,6 @@ export function copyTodosDialog(todos, projectName = null) {
       h('div', { class: 'row end' }, h('button', { onclick: close }, 'Schliessen'), h('button', { class: 'primary', title: 'Kopieren', 'aria-label': 'Kopieren', onclick: async () => {
         try { await navigator.clipboard.writeText(out.value); toast('In die Zwischenablage kopiert', 'ok'); close(); }
         catch { out.select(); toast('Automatisches Kopieren nicht möglich: Text ist markiert, bitte Strg+C drücken', 'error'); }
-      } }, '📋')));
+      } }, iconEl('clipboard'), ' Kopieren')));
   });
 }

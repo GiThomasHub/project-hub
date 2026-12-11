@@ -1,5 +1,6 @@
 import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT } from '../ui.js';
 import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
+import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { projectMailText, sendByEmail } from '../mail.js';
 import { sortByKey, safeUrl } from '../util.js';
@@ -13,6 +14,7 @@ export function renderProject(root, ctx, id) {
   const f = ctx.filters.project ||= {};
   const tab = f[id] || 'todos';
   const tf = (f[`tag:${id}`] ||= { tag: null });
+  const sf = (f[`sort:${id}`] ||= { on: false });
   const allTodos = app.itemsOf(id, 'todo');
   const allNotes = app.itemsOf(id, 'note');
   const todos = byTag(allTodos, tf.tag);
@@ -23,21 +25,22 @@ export function renderProject(root, ctx, id) {
   const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
   const head = h('div', { class: 'row between' },
     h('div', { class: 'row' }, h('span', { class: `dot ${colorClass(p.color)}` }), h('h1', null, p.name)),
-    h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, '⚙'));
+    h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, iconEl('gear')));
 
   const todoActions = h('div', { class: 'row end' },
-    h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(todos, p.name) }, '📋'),
-    h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, '✉'),
+    h('button', { class: `icon-btn${sf.on ? ' active' : ''}`, title: sf.on ? 'Sortieren beenden' : 'Sortieren', 'aria-label': sf.on ? 'Sortieren beenden' : 'Sortieren', onclick: () => { sf.on = !sf.on; ctx.rerender(); } }, iconEl('pencil')),
+    h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(todos, p.name) }, iconEl('clipboard')),
+    h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, iconEl('mail')),
     p.github_repo && h('button', { title: 'todo.md als Draft-PR auf GitHub schreiben', onclick: async (e) => {
       e.target.disabled = true;
       try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
       catch (err) { toast(err.message, 'error'); } finally { e.target.disabled = false; }
-    } }, '⬆ todo.md'));
+    } }, iconEl('upload'), ' todo.md'));
 
   let content;
   if (tab === 'todos') {
     content = [todoActions,
-      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: true }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
+      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: sf.on }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
       done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t))))) : null];
   } else if (tab === 'notes') {
     content = [h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((n) => itemRow(ctx, n))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
@@ -52,7 +55,7 @@ export function renderProject(root, ctx, id) {
     h('div', { class: 'tabs' }, tabBtn('todos', `Checkliste (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
-  if (tab === 'todos') enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
+  if (tab === 'todos' && sf.on) enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
 }
 
 function linksCard(ctx, p) {
@@ -60,13 +63,13 @@ function linksCard(ctx, p) {
   const links = Array.isArray(p.links) ? p.links : [];
   const rows = [];
   const unlink = (field, what) => h('button', { class: 'icon-btn', title: `${what} entfernen`, 'aria-label': `${what} entfernen`, onclick: async () => { await app.actions.updateProject(p.id, { [field]: null }); await app.reload(); toast(`${what} entfernt`, 'ok'); } }, '✕');
-  if (p.github_repo) rows.push(h('div', { class: 'row' }, '🐙 ', h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), unlink('github_repo', 'GitHub-Verknüpfung')));
-  if (p.pc_folder) rows.push(h('div', { class: 'row' }, '📁 ', h('span', { class: 'kbd grow' }, p.pc_folder),
-    h('button', { class: 'icon-btn', title: 'Pfad kopieren', 'aria-label': 'Pfad kopieren', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, '📋'), unlink('pc_folder', 'Ordner')));
+  if (p.github_repo) rows.push(h('div', { class: 'row' }, iconEl('code'), h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), unlink('github_repo', 'GitHub-Verknüpfung')));
+  if (p.pc_folder) rows.push(h('div', { class: 'row' }, iconEl('folder'), h('span', { class: 'kbd grow' }, p.pc_folder),
+    h('button', { class: 'icon-btn', title: 'Pfad kopieren', 'aria-label': 'Pfad kopieren', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, iconEl('clipboard')), unlink('pc_folder', 'Ordner')));
   for (const [i, l] of links.entries()) {
     const u = safeUrl(l.url);
     if (!u) continue;
-    rows.push(h('div', { class: 'row' }, '🔗 ', h('a', { class: 'grow', href: u, target: '_blank', rel: 'noopener noreferrer' }, l.title || u),
+    rows.push(h('div', { class: 'row' }, iconEl('link'), h('a', { class: 'grow', href: u, target: '_blank', rel: 'noopener noreferrer' }, l.title || u),
       h('button', { class: 'icon-btn', 'aria-label': 'Link entfernen', onclick: async () => { await app.actions.updateProject(p.id, { links: links.filter((_, j) => j !== i) }); await app.reload(); } }, '✕')));
   }
   const url = h('input', { placeholder: 'https://…', type: 'url' }); const title = h('input', { placeholder: 'Titel (optional)', maxlength: 100 });
@@ -76,7 +79,7 @@ function linksCard(ctx, p) {
     if (links.length >= 50) return toast('Maximal 50 Links', 'error');
     await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
   } }, '+ Link'));
-  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (⚙ Einstellungen).'), add);
+  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add);
 }
 
 function projectSettings(ctx, p) {
