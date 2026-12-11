@@ -94,6 +94,33 @@ do $$ declare n text; begin
   if n <> 'erledigt am Wochenende' then raise exception 'done_note nicht gespeichert'; end if;
 end $$;
 
+-- Gruppen: eine Ebene tief, ein Projekt pro Gruppe, Einträge nur in Gruppen des eigenen Projekts
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into public.project_groups (id, project_id, name) values
+  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Frontend');
+insert into public.projects (id, name) values ('10000000-0000-0000-0000-000000000002', 'Anderes A-Projekt');
+insert into public.project_groups (id, project_id, name) values
+  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'Backend');
+-- Gruppe des eigenen Projekts am Eintrag setzen funktioniert
+update public.items set group_id = '30000000-0000-0000-0000-000000000001' where id = '20000000-0000-0000-0000-000000000001';
+do $$ declare g uuid; begin
+  select group_id into g from public.items where id = '20000000-0000-0000-0000-000000000001';
+  if g is null then raise exception 'group_id wurde nicht gesetzt'; end if;
+end $$;
+-- Gruppe eines anderen (eigenen) Projekts darf nicht an den Eintrag gehängt werden -- gehört zu A-Projekt, nicht zu Anderes A-Projekt
+select pg_temp.expect_fail($q$update public.items set group_id = '30000000-0000-0000-0000-000000000002' where id = '20000000-0000-0000-0000-000000000001'$q$, 'Gruppe aus fremdem Projekt am Eintrag');
+-- group_id ohne project_id ist unzulässig
+select pg_temp.expect_fail($q$insert into public.items (id, title, group_id) values (gen_random_uuid(), 'x', '30000000-0000-0000-0000-000000000001')$q$, 'group_id ohne project_id');
+-- Benutzer B sieht keine Gruppen von A, kann keine Gruppe in A-Projekt anlegen und A-Gruppe nicht ändern
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ begin if (select count(*) from public.project_groups) <> 0 then raise exception 'B sieht Gruppen von A'; end if; end $$;
+select pg_temp.expect_fail($q$insert into public.project_groups (id, project_id, name) values (gen_random_uuid(), '10000000-0000-0000-0000-000000000001', 'Einschleusen')$q$, 'Gruppe in fremdem Projekt anlegen');
+do $$ declare n int; begin
+  update public.project_groups set name = 'gehackt' where id = '30000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count; if n <> 0 then raise exception 'B änderte A-Gruppe'; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+
 -- Repos ausblenden: nur "hidden" der eigenen Zeile änderbar
 reset role;
 insert into public.github_repos (user_id, full_name, description) values ('00000000-0000-0000-0000-0000000000a1', 'a/repo', 'x');

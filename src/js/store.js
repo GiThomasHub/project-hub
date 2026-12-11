@@ -1,8 +1,8 @@
 // Lokaler Speicher: IndexedDB im Browser, Memory-Variante für Tests. Gleiche Schnittstelle.
-export const TABLES = ['projects', 'items', 'attachments'];
+export const TABLES = ['projects', 'project_groups', 'items', 'attachments'];
 
 export function memoryStore() {
-  const t = { projects: new Map(), items: new Map(), attachments: new Map() };
+  const t = { projects: new Map(), project_groups: new Map(), items: new Map(), attachments: new Map() };
   const meta = new Map();
   let outbox = []; let seq = 0;
   return {
@@ -29,12 +29,13 @@ export function memoryStore() {
 export function idbStore(name = 'project-hub') {
   let dbp;
   const open = () => dbp ||= new Promise((res, rej) => {
-    const rq = indexedDB.open(name, 1);
+    const rq = indexedDB.open(name, 2);
     rq.onupgradeneeded = () => {
       const db = rq.result;
-      for (const tb of TABLES) db.createObjectStore(tb, { keyPath: 'id' });
-      db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true }).createIndex('key', ['table', 'id'], { unique: true });
-      db.createObjectStore('meta');
+      // Stores, die mit v2 neu dazukamen (z. B. project_groups), fehlen bei Upgrade von v1 -- nur anlegen, was noch fehlt.
+      for (const tb of TABLES) if (!db.objectStoreNames.contains(tb)) db.createObjectStore(tb, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true }).createIndex('key', ['table', 'id'], { unique: true });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
     };
     rq.onsuccess = () => res(rq.result);
     rq.onerror = () => rej(rq.error);

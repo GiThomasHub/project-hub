@@ -149,6 +149,7 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 .chip.tag { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .chip .x { border: 0; background: transparent; min-height: 0; padding: 0 5px; border-radius: 50%; color: var(--muted); line-height: 1.4; }
 .chip .x:hover { color: var(--danger); }
+.group-chip { display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
 .inputrow { display: flex; gap: 6px; margin-bottom: 6px; }
 .inputrow input { flex: 1; min-width: 0; }
 .ok-btn { min-width: 40px; color: var(--ok); border-color: var(--ok); font-weight: 700; }

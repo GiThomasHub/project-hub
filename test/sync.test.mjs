@@ -5,7 +5,7 @@ import { createSync } from '../src/js/sync.js';
 
 // Fake-Server mit LWW und server_ts wie der DB-Trigger
 function fakeServer() {
-  const tables = { projects: new Map(), items: new Map(), attachments: new Map() };
+  const tables = { projects: new Map(), project_groups: new Map(), items: new Map(), attachments: new Map() };
   let clock = 0; let online = true; let reject = null;
   const ts = () => `2026-12-07T10:00:00.${String(++clock).padStart(6, '0')}+00:00`;
   const api = {

@@ -14,9 +14,13 @@ export function renderProject(root, ctx, id) {
   const f = ctx.filters.project ||= {};
   const tab = f[id] || 'todos';
   const tf = (f[`tag:${id}`] ||= { tag: null });
+  const gf = (f[`group:${id}`] ||= { group: 'all' });
   const sf = (f[`sort:${id}`] ||= { on: false });
-  const allTodos = app.itemsOf(id, 'todo');
-  const allNotes = app.itemsOf(id, 'note');
+  const groups = app.groupsOf(id);
+  if (gf.group !== 'all' && gf.group !== 'none' && !groups.some((g) => g.id === gf.group)) gf.group = 'all';
+  const inGroup = (i) => gf.group === 'all' || (gf.group === 'none' ? !i.group_id : i.group_id === gf.group);
+  const allTodos = app.itemsOf(id, 'todo').filter(inGroup);
+  const allNotes = app.itemsOf(id, 'note').filter(inGroup);
   const todos = byTag(allTodos, tf.tag);
   const open = todos.filter((t) => !t.done).sort(sortByKey);
   const done = todos.filter((t) => t.done);
@@ -53,6 +57,7 @@ export function renderProject(root, ctx, id) {
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
     p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p),
     h('div', { class: 'tabs' }, tabBtn('todos', `Checkliste (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
+    (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
   if (tab === 'todos' && sf.on) enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
@@ -80,6 +85,56 @@ function linksCard(ctx, p) {
     await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
   } }, '+ Link'));
   return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add);
+}
+
+// Gruppen-Filterleiste für Checkliste/Notizen: Alle/Allgemein/je Gruppe, "+ Gruppe" zum Anlegen,
+// Umbenennen/Löschen nur am gerade aktiven Chip (vermeidet Lauter-Icons bei vielen Gruppen).
+function groupsBar(ctx, p, groups, gf) {
+  const { app } = ctx;
+  const setGroup = (v) => { gf.group = v; ctx.rerender(); };
+  const addBtn = h('button', { class: 'chip', title: 'Neue Gruppe anlegen', onclick: () => newGroupDialog(ctx, p.id) }, '+ Gruppe');
+  if (!groups.length) return h('div', { class: 'chips', role: 'group', 'aria-label': 'Gruppen' }, addBtn);
+  const simple = (label, val) => h('button', { class: `chip${gf.group === val ? ' active' : ''}`, onclick: () => setGroup(val) }, label);
+  const groupChip = (g) => {
+    const active = gf.group === g.id;
+    return h('span', { class: `chip group-chip${active ? ' active' : ''}`, role: 'button', tabindex: 0,
+        onclick: () => setGroup(g.id), onkeydown: (e) => { if (e.key === 'Enter') setGroup(g.id); } },
+      g.name,
+      active && h('button', { type: 'button', class: 'x', title: 'Gruppe umbenennen', 'aria-label': `Gruppe ${g.name} umbenennen`,
+        onclick: (e) => { e.stopPropagation(); renameGroupDialog(ctx, g); } }, iconEl('pencil', { size: 12 })),
+      active && h('button', { type: 'button', class: 'x', title: 'Gruppe löschen', 'aria-label': `Gruppe ${g.name} löschen`,
+        onclick: async (e) => {
+          e.stopPropagation();
+          if (!(await confirmDialog(`Gruppe «${g.name}» löschen? Einträge werden allgemein, nicht gelöscht.`))) return;
+          await app.actions.deleteGroup(g.id); setGroup('all');
+        } }, '✕'));
+  };
+  return h('div', { class: 'chips', role: 'group', 'aria-label': 'Nach Gruppe filtern' },
+    simple('Alle', 'all'), simple('Allgemein', 'none'), groups.map(groupChip), addBtn);
+}
+
+function newGroupDialog(ctx, projectId) {
+  modal('Neue Gruppe', (body, close) => {
+    const name = h('input', { maxlength: 100, placeholder: 'z. B. Frontend' });
+    body.append(field('Name', name), h('div', { class: 'row end' }, h('button', { onclick: close }, 'Abbrechen'),
+      h('button', { class: 'primary', onclick: async () => {
+        if (!name.value.trim()) return toast('Name fehlt', 'error');
+        await ctx.app.actions.createGroup(projectId, { name: name.value.trim() });
+        close(); ctx.rerender();
+      } }, 'Anlegen')));
+  }, { small: true });
+}
+
+function renameGroupDialog(ctx, g) {
+  modal('Gruppe umbenennen', (body, close) => {
+    const name = h('input', { value: g.name, maxlength: 100 });
+    body.append(field('Name', name), h('div', { class: 'row end' }, h('button', { onclick: close }, 'Abbrechen'),
+      h('button', { class: 'primary', onclick: async () => {
+        if (!name.value.trim()) return toast('Name fehlt', 'error');
+        await ctx.app.actions.updateGroup(g.id, { name: name.value.trim() });
+        close(); ctx.rerender();
+      } }, 'Speichern')));
+  }, { small: true });
 }
 
 function projectSettings(ctx, p) {
