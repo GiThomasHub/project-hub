@@ -2,7 +2,7 @@
 import { nowIso } from './util.js';
 import { TABLES } from './store.js';
 
-const PUSH_ORDER = ['projects', 'items', 'attachments'];
+const PUSH_ORDER = ['projects', 'project_groups', 'items', 'attachments'];
 const PAGE = 500;
 
 export function createSync({ store, api, onChange = () => {}, onStatus = () => {} }) {

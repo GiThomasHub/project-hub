@@ -154,6 +154,28 @@ def main():
             page.click('.modal .btn-done'); page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             rec = [r for r in tables['items'].values() if r['title'] == 'Drittes Todo'][0]
             assert rec['done'] is False and rec['recur'] == 'weekly' and rec['due_at'].startswith('2026-12-17'), rec
+            # Gruppen innerhalb des Projekts: anlegen, Eintrag zuordnen, filtern, umbenennen, löschen (Eintrag wird wieder allgemein)
+            assert page.locator('.chip:has-text("Allgemein")').count() == 0  # noch keine Gruppe -> nur "+ Gruppe"
+            page.click('button[title="Neue Gruppe anlegen"]'); page.wait_for_selector('.modal')
+            page.fill('.modal input', 'Frontend'); page.click('.modal button:has-text("Anlegen")'); page.wait_for_timeout(200)
+            assert page.locator('.chip:has-text("Allgemein")').count() == 1
+            page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal')
+            page.select_option('.modal select[aria-label="Gruppe"]', label='Frontend')
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['group_id'], 'group_id nicht gespeichert'
+            assert page.locator('.item:has-text("Erstes Todo") .badge:has-text("Frontend")').count() == 1
+            page.click('.group-chip:has-text("Frontend")'); page.wait_for_timeout(100)
+            assert page.locator('.dropzone .item').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 1
+            page.click('.chip:has-text("Allgemein")'); page.wait_for_timeout(100)
+            assert page.locator('.item:has-text("Drittes Todo")').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 0
+            page.click('.group-chip:has-text("Frontend")'); page.wait_for_timeout(100)
+            page.click('.group-chip.active button[title="Gruppe umbenennen"]'); page.wait_for_selector('.modal')
+            page.fill('.modal input', 'UI'); page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(200)
+            assert page.locator('.group-chip:has-text("UI")').count() == 1
+            page.click('.group-chip.active button[title="Gruppe löschen"]'); page.wait_for_selector('.modal:has-text("Bestätigen")')
+            page.click('.modal button:has-text("Löschen")'); page.wait_for_timeout(300)
+            assert page.locator('.chip:has-text("Allgemein")').count() == 0  # letzte Gruppe weg -> nur noch "+ Gruppe"
+            assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['group_id'] is None, 'Eintrag muss nach Gruppen-Löschung wieder allgemein sein'
             # GitHub-Verknüpfung entfernen
             page.click('button[title="Projekt-Einstellungen"]'); page.wait_for_selector('.modal')
             page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
