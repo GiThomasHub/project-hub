@@ -1,13 +1,14 @@
 import { h, mount, colorClass } from '../ui.js';
 import { itemRow, tagBar, byTag, copyTodosDialog } from '../components.js';
+import { iconEl } from '../icons.js';
 import { dueBucket, startOfDay, sortByKey } from '../util.js';
 import { enableDnd } from '../dnd.js';
 
 export function renderOverview(root, ctx, route) {
   const { app } = ctx;
-  const f = ctx.filters.overview ||= { scope: 'all', kind: 'todo', showDone: false };
+  const f = ctx.filters.overview ||= { scope: 'all', kind: 'todo', showDone: false, sortMode: false };
   const scopeSel = h('select', { 'aria-label': 'Bereich', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
-    h('option', { value: 'all' }, 'Alle'), h('option', { value: 'private' }, '🔒 Privat (ohne Projekt)'),
+    h('option', { value: 'all' }, 'Alle'), h('option', { value: 'private' }, 'Privat (ohne Projekt)'),
     app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
   scopeSel.value = f.scope;
   const tab = (k, label) => h('button', { class: f.kind === k ? 'active' : '', onclick: () => { f.kind = k; ctx.rerender(); } }, label);
@@ -17,7 +18,9 @@ export function renderOverview(root, ctx, route) {
   const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), h('div', { class: 'row' }, scopeSel)),
     h('div', { class: 'row between' }, h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
-      f.kind === 'todo' && h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(all, f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name) }, '📋')),
+      h('div', { class: 'row' },
+        f.kind === 'todo' && h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Sortieren', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Sortieren', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, iconEl('pencil')),
+        f.kind === 'todo' && h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(all, f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name) }, iconEl('clipboard')))),
     tagBar(ctx, scoped, f)];
 
   if (f.kind === 'note') {
@@ -40,18 +43,20 @@ export function renderOverview(root, ctx, route) {
     list.sort(key === 'none' ? sortByKey : (a, b) => (a.due_at < b.due_at ? -1 : 1) || sortByKey(a, b));
     kids.push(h('h2', null, `${label} `, h('span', { class: 'muted small' }, list.length)),
       h('div', { class: `card dropzone`, dataset: { zone: key } }, list.length
-        ? h('ul', { class: 'list' }, list.map((i) => itemRow(ctx, i, { showProject: f.scope === 'all', handle: key === 'none' })))
-        : h('p', { class: 'empty' }, 'Nichts offen. 🎉')));
+        ? h('ul', { class: 'list' }, list.map((i) => itemRow(ctx, i, { showProject: f.scope === 'all', handle: f.sortMode && key === 'none' })))
+        : h('p', { class: 'empty' }, 'Nichts offen.')));
   }
   const done = all.filter((i) => i.done).sort((a, b) => ((a.done_at || '') < (b.done_at || '') ? 1 : -1));
   kids.push(h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { f.showDone = !f.showDone; ctx.rerender(); } }, `${f.showDone ? '▾' : '▸'} Erledigt (${done.length})`)));
   if (f.showDone) kids.push(h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((i) => itemRow(ctx, i, { showProject: true })))));
   mount(root, ...kids);
 
-  // Sortieren nur in "Ohne Datum"
-  enableDnd(root, { zoneSelector: '[data-zone="none"]', onDrop: ({ id, before, after }) => {
-    const list = open.filter((i) => !i.due_at).sort(sortByKey);
-    app.actions.moveItem(id, { list, before, after });
-  } });
+  // Sortieren nur in "Ohne Datum", und auch dort nur im Bearbeiten-Modus
+  if (f.sortMode) {
+    enableDnd(root, { zoneSelector: '[data-zone="none"]', onDrop: ({ id, before, after }) => {
+      const list = open.filter((i) => !i.due_at).sort(sortByKey);
+      app.actions.moveItem(id, { list, before, after });
+    } });
+  }
   void startOfDay; void colorClass; void route;
 }

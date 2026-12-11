@@ -1,4 +1,5 @@
 import { h, mount, toast } from '../ui.js';
+import { iconEl } from '../icons.js';
 
 export async function renderGithub(root, ctx) {
   const { app, api } = ctx;
@@ -39,6 +40,6 @@ export async function renderGithub(root, ctx) {
         r.description && h('div', { class: 'muted small' }, r.description),
         h('div', { class: 'meta' }, r.pushed_at && h('span', null, `Letzter Push ${new Date(r.pushed_at).toLocaleDateString('de-CH')}`))),
         p ? h('a', { href: `#/project/${p.id}` }, `→ ${p.name}`) : h('button', { onclick: async () => { const np = await app.actions.createProject({ name: r.full_name.split('/')[1], github_repo: r.full_name }); await app.reload(); location.hash = `#/project/${np.id}`; } }, 'Als Projekt anlegen'),
-        h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, '👁'));
+        h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye')));
     })) : h('p', { class: 'empty' }, repos.length ? 'Alle Repos sind ausgeblendet.' : 'Noch keine Repos geladen. «Aktualisieren» drücken.')));
 }
