@@ -31,6 +31,7 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
         it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
         it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, iconEl('repeat', { size: 14 }), it.recur === 'weekly' ? ' wöchentlich' : ' monatlich'),
         showProject && h('span', null, p ? [h('span', { class: `dot ${colorClass(p.color)}` }), ' ', p.name] : [iconEl('lock', { size: 14 }), ' privat']),
+        it.group_id && app.groupById(it.group_id) && h('span', { class: 'badge' }, app.groupById(it.group_id).name),
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
         it.body && h('span', null, '≡'),
@@ -104,6 +105,18 @@ export function openItemEditor(ctx, id) {
     kind.value = it.kind;
     const proj = h('select', null, h('option', { value: '' }, 'Privat (kein Projekt)'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
     proj.value = it.project_id || '';
+    // Gruppe: nur relevant innerhalb eines Projekts, Liste hängt vom gewählten Projekt ab.
+    const group = h('select', { 'aria-label': 'Gruppe' });
+    const groupField = field('Gruppe', group);
+    const refreshGroups = () => {
+      const pid = proj.value || null;
+      const groups = pid ? app.groupsOf(pid) : [];
+      groupField.style.display = pid && groups.length ? '' : 'none';
+      group.replaceChildren(h('option', { value: '' }, 'Allgemein'), ...groups.map((g) => h('option', { value: g.id }, g.name)));
+      group.value = pid === it.project_id && it.group_id && groups.some((g) => g.id === it.group_id) ? it.group_id : '';
+    };
+    proj.addEventListener('change', refreshGroups);
+    refreshGroups();
     const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
     const prio = h('select', null, h('option', { value: '0' }, 'Normal'), h('option', { value: '1' }, 'Wichtig'), h('option', { value: '2' }, 'Dringend'));
     prio.value = String(it.priority || 0);
@@ -134,7 +147,7 @@ export function openItemEditor(ctx, id) {
     const save = async () => {
       const dd = fromLocalInputs(date.value, time.value);
       const patch = {
-        kind: kind.value, title: title.value.trim(), body: text.value, project_id: proj.value || null, priority: +prio.value,
+        kind: kind.value, title: title.value.trim(), body: text.value, project_id: proj.value || null, group_id: group.value || null, priority: +prio.value,
         tags: te.get(), recur: kind.value === 'todo' ? recur.value : 'none',
         est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null,
         done: kind.value === 'todo' && isDone, done_note: kind.value === 'todo' && isDone ? (doneNote.value.trim() || null) : null, ...dd,
@@ -148,6 +161,7 @@ export function openItemEditor(ctx, id) {
 
     body.append(
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
+      groupField,
       field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau')),
       todoOnly,
       field('Priorität', prio),
