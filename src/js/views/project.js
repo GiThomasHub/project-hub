@@ -92,7 +92,7 @@ function linksCard(ctx, p) {
 function groupsBar(ctx, p, groups, gf) {
   const { app } = ctx;
   const setGroup = (v) => { gf.group = v; ctx.rerender(); };
-  const addBtn = h('button', { class: 'chip', title: 'Neue Gruppe anlegen', onclick: () => newGroupDialog(ctx, p.id) }, '+ Gruppe');
+  const addBtn = h('button', { class: 'chip add', title: 'Neue Gruppe anlegen', onclick: () => newGroupDialog(ctx, p.id) }, '+ Gruppe');
   if (!groups.length) return h('div', { class: 'chips', role: 'group', 'aria-label': 'Gruppen' }, addBtn);
   const simple = (label, val) => h('button', { class: `chip${gf.group === val ? ' active' : ''}`, onclick: () => setGroup(val) }, label);
   const groupChip = (g) => {

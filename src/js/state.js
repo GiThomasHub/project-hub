@@ -113,18 +113,21 @@ export function createState({ sync, store, api }) {
       const sort_key = keyBetweenIds(list || [], before, after);
       return actions.updateItem(id, { ...patch, sort_key });
     },
-    async addQuick(text, defaultProjectId = null) {
+    async addQuick(text, defaultProjectId = null, defaultGroupId = null) {
       const p = parseQuickAdd(text);
       if (!p.title) return { error: 'Titel fehlt' };
       let project_id = defaultProjectId;
+      let group_id = defaultGroupId;
       let note;
       if (p.project) {
         const q = p.project.toLowerCase();
         const m = S.projects.find((x) => x.name.toLowerCase() === q) || S.projects.find((x) => x.name.toLowerCase().startsWith(q));
-        if (m) project_id = m.id; else note = `Projekt «${p.project}» nicht gefunden, als privat erfasst`;
+        if (m) { project_id = m.id; if (project_id !== defaultProjectId) group_id = null; } else { note = `Projekt «${p.project}» nicht gefunden, als privat erfasst`; group_id = null; }
       }
+      // Gruppe muss zum tatsächlich gewählten Projekt gehören (z. B. wenn @projekt im Text das Projekt überschreibt).
+      if (group_id && !S.groups.some((g) => g.id === group_id && g.project_id === project_id)) group_id = null;
       const item = await actions.createItem({
-        kind: p.kind, title: p.title, project_id, tags: p.tags, priority: p.priority,
+        kind: p.kind, title: p.title, project_id, group_id, tags: p.tags, priority: p.priority,
         due_at: p.due ? p.due.toISOString() : null, due_has_time: p.hasTime, est_minutes: p.estMinutes,
       });
       return { item, note };

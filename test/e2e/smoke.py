@@ -64,7 +64,7 @@ def main():
 
             # Schnell erfassen: FAB öffnet ein kleines Fenster (Modal), Standard Privat ausserhalb eines Projekts
             page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
-            assert page.locator('.modal.sm select').input_value() == ''
+            assert page.locator('.modal.sm select[aria-label="Zuordnung"]').input_value() == ''
             # Feld wächst mit dem Text mit (max. ca. 4 Zeilen, siehe .quick-input)
             qc = page.locator('.modal.sm textarea')
             h0 = qc.evaluate('el => el.scrollHeight')
@@ -80,7 +80,7 @@ def main():
             page.click('.nav a[data-href="#/projects"]'); page.click('button:has-text("+ Projekt")'); page.fill('.modal input', 'Alpha'); page.click('.modal button.primary')
             page.wait_for_selector('h1:has-text("Alpha")')
             page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
-            assert page.locator('.modal.sm select option:checked').inner_text() == 'Alpha'  # im Projekt: Projekt vorgewählt
+            assert page.locator('.modal.sm select[aria-label="Zuordnung"] option:checked').inner_text() == 'Alpha'  # im Projekt: Projekt vorgewählt
             assert 'notizen' in page.locator('.modal.sm small').inner_text()
             q = page.locator('.modal.sm textarea')
             for t in ['Erstes Todo !!', 'Zweites Todo morgen 17:00 #x', 'Drittes Todo', 'Idee <img src=x onerror=window.__xss=1> /notizen']:
@@ -164,8 +164,19 @@ def main():
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['group_id'], 'group_id nicht gespeichert'
             assert page.locator('.item:has-text("Erstes Todo") .badge:has-text("Frontend")').count() == 1
+            # Schnell erfassen: Gruppe ist direkt wählbar, nicht erst über den Editor nachträglich
+            page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
+            assert page.locator('.modal.sm select[aria-label="Zuordnung"] option:checked').inner_text() == 'Alpha'  # im Projekt vorgewählt
+            page.wait_for_selector('.modal.sm select[aria-label="Gruppe"]')
+            page.select_option('.modal.sm select[aria-label="Gruppe"]', label='Frontend')
+            page.fill('.modal.sm textarea', 'Viertes Todo'); page.keyboard.press('Enter'); page.wait_for_timeout(300)
+            page.keyboard.press('Escape'); page.wait_for_timeout(100)
+            frontend_id = [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['group_id']
+            viertes = [r for r in tables['items'].values() if r['title'] == 'Viertes Todo'][0]
+            assert viertes['group_id'] == frontend_id, viertes
+            assert page.locator('.item:has-text("Viertes Todo") .badge:has-text("Frontend")').count() == 1
             page.click('.group-chip:has-text("Frontend")'); page.wait_for_timeout(100)
-            assert page.locator('.dropzone .item').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 1
+            assert page.locator('.dropzone .item').count() == 2 and page.locator('.item:has-text("Erstes Todo")').count() == 1 and page.locator('.item:has-text("Viertes Todo")').count() == 1
             page.click('.chip:has-text("Allgemein")'); page.wait_for_timeout(100)
             assert page.locator('.item:has-text("Drittes Todo")').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 0
             page.click('.group-chip:has-text("Frontend")'); page.wait_for_timeout(100)
@@ -176,6 +187,7 @@ def main():
             page.click('.modal button:has-text("Löschen")'); page.wait_for_timeout(300)
             assert page.locator('.chip:has-text("Allgemein")').count() == 0  # letzte Gruppe weg -> nur noch "+ Gruppe"
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['group_id'] is None, 'Eintrag muss nach Gruppen-Löschung wieder allgemein sein'
+            assert [r for r in tables['items'].values() if r['title'] == 'Viertes Todo'][0]['group_id'] is None, 'Eintrag muss nach Gruppen-Löschung wieder allgemein sein'
             # GitHub-Verknüpfung entfernen
             page.click('button[title="Projekt-Einstellungen"]'); page.wait_for_selector('.modal')
             page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
@@ -202,7 +214,7 @@ def main():
             assert page.locator('h2:has-text("Heute")').count() == 1
             # Persistenz an den (Mock-)Server
             page.wait_for_timeout(500)
-            assert len(tables['items']) == 4 and len(tables['projects']) == 1, {k: len(v) for k, v in tables.items()}
+            assert len(tables['items']) == 5 and len(tables['projects']) == 1 and len(tables['project_groups']) == 1, {k: len(v) for k, v in tables.items()}
             todo = [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]
             assert todo['due_at'] and todo['priority'] == 2
             # Mobil-Layout
