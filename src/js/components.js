@@ -1,4 +1,4 @@
-import { h, modal, field, toast, confirmDialog, colorClass } from './ui.js';
+import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './ui.js';
 import { iconEl } from './icons.js';
 import { formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
@@ -36,7 +36,7 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
         it.due_at && h('span', { class: `badge ${bucket}` }, iconEl('clock', { size: 14 }), ` ${formatDue(it.due_at, it.due_has_time)}`),
         it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
         it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, iconEl('repeat', { size: 14 }), it.recur === 'weekly' ? ' wöchentlich' : ' monatlich'),
-        showProject && h('span', null, p ? [h('span', { class: `dot ${colorClass(p.color)}` }), ' ', p.name] : [iconEl('lock', { size: 14 }), ' privat']),
+        showProject && h('span', null, p ? [projectIcon(p, { size: 14 }), ' ', p.name] : [iconEl('lock', { size: 14 }), ' privat']),
         it.group_id && app.groupById(it.group_id) && h('span', { class: 'badge' }, app.groupById(it.group_id).name),
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
@@ -103,8 +103,11 @@ export function openItemEditor(ctx, id) {
   if (!it) return;
   modal(it.kind === 'note' ? 'Notiz' : 'Todo', (body, close) => {
     const dt = toLocalInputs(it.due_at);
-    const title = h('input', { value: it.title, maxlength: 500 });
-    const text = h('textarea', { rows: 8, maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
+    // Mehrzeilig wachsend; Zeilenumbrüche gehören nicht in den Titel
+    const title = h('textarea', { class: 'title-input', rows: 1, maxlength: 500, 'aria-label': 'Titel', onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); } });
+    title.value = it.title;
+    const fitTitle = autoGrow(title);
+    const text = h('textarea', { rows: 8, 'aria-label': 'Text', maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
     text.value = it.body;
     const showPreview = () => modal('Vorschau', (b) => b.append(text.value.trim() ? mdBox(text.value) : h('p', { class: 'muted' }, 'Kein Text.')));
     const kind = h('select', null, h('option', { value: 'todo' }, 'Todo'), h('option', { value: 'note' }, 'Notiz'));
@@ -153,7 +156,7 @@ export function openItemEditor(ctx, id) {
     const save = async () => {
       const dd = fromLocalInputs(date.value, time.value);
       const patch = {
-        kind: kind.value, title: title.value.trim(), body: text.value, project_id: proj.value || null, group_id: group.value || null, priority: +prio.value,
+        kind: kind.value, title: title.value.replace(/\s*[\r\n]+\s*/g, ' ').trim(), body: text.value, project_id: proj.value || null, group_id: group.value || null, priority: +prio.value,
         tags: te.get(), recur: kind.value === 'todo' ? recur.value : 'none',
         est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null,
         done: kind.value === 'todo' && isDone, done_note: kind.value === 'todo' && isDone ? (doneNote.value.trim() || null) : null, ...dd,
@@ -177,6 +180,7 @@ export function openItemEditor(ctx, id) {
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
       doneBtn, doneNoteField);
+    fitTitle();
   });
 }
 

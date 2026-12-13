@@ -3,7 +3,8 @@ import { createApi } from './api.js';
 import { idbStore } from './store.js';
 import { createSync } from './sync.js';
 import { createState } from './state.js';
-import { h, mount, modal, field, toast } from './ui.js';
+import { openItemEditor } from './components.js';
+import { h, mount, modal, field, toast, autoGrow } from './ui.js';
 import { icon, iconEl } from './icons.js';
 import { renderLogin } from './views/login.js';
 import { renderOverview } from './views/overview.js';
@@ -67,25 +68,36 @@ function startApp() {
     };
     sel.addEventListener('change', refreshGroups);
     refreshGroups();
+    let submit = () => {};
     // Textarea statt Input: wächst beim Tippen mit (bis max. ca. 4 Zeilen, siehe .quick-input in app.css),
-    // damit längerer Text auf Mobile nicht im einzeiligen Feld wegscrollt. Enter sendet weiterhin ab,
+    // damit längerer Text auf Mobile nicht im einzeiligen Feld wegscrollt. Enter = erfassen und weiter,
     // Umschalt+Enter fügt wie bei einer normalen Textarea einen Zeilenumbruch ein.
-    const input = h('textarea', { class: 'quick-input', rows: 1, maxlength: 600, enterkeyhint: 'done', autocomplete: 'off',
+    const input = h('textarea', { class: 'quick-input', rows: 1, maxlength: 600, autocomplete: 'off',
       placeholder: 'z. B. Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m',
-      oninput: () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; },
-      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } } });
-    const submit = async () => {
-      if (!input.value.trim()) return;
-      const r = await app.actions.addQuick(input.value, sel.value || null, group.value || null);
-      if (r.error) return toast(r.error, 'error');
-      input.value = ''; input.style.height = 'auto'; toast(r.note || 'Erfasst', r.note ? 'info' : 'ok'); input.focus();
-    };
-    modal('Schnell erfassen', (body) => {
+      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit('stay'); } } });
+    const fit = autoGrow(input);
+    modal('Schnell erfassen', (body, close) => {
+      let busy = false; // Doppeltipp darf nicht zweimal erfassen
+      submit = async (mode) => {
+        if (busy || !input.value.trim()) return;
+        busy = true;
+        try {
+          const r = await app.actions.addQuick(input.value, sel.value || null, group.value || null);
+          if (r.error) return toast(r.error, 'error');
+          toast(r.note || 'Erfasst', r.note ? 'info' : 'ok');
+          if (mode === 'stay') { input.value = ''; fit(); input.focus(); return; }
+          close();
+          if (mode === 'open') openItemEditor(ctx, r.item.id);
+        } finally { busy = false; }
+      };
+      const button = (mode, label, cls) => h('button', { type: 'button', class: cls, onclick: () => submit(mode) }, label);
       body.append(
         field('Titel', input, 'Notiz statt Todo: /notizen anhängen'),
         field('Zuordnung', sel),
         groupField,
-        h('div', { class: 'row end' }, h('button', { class: 'primary', onclick: submit }, '＋ Erfassen')));
+        // mousedown abfangen: Fokus bleibt im Textfeld, die Tastatur bleibt offen und die Buttons verrutschen nicht
+        h('div', { class: 'quick-actions', onmousedown: (e) => e.preventDefault() },
+          button('open', 'Erfassen + öffnen'), button('close', 'Erfassen'), button('stay', 'Erfassen + weiter', 'primary')));
     }, { small: true });
   }
   const fab = h('button', {

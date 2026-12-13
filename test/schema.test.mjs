@@ -6,6 +6,7 @@ test('Migrationen: Spalten aus create table und add column werden erkannt', () =
   const s = expectedSchema(readMigrations());
   for (const c of ['id', 'group_id', 'recur', 'done_note']) assert.ok(s.items.includes(c), c);
   assert.ok(s.github_repos.includes('hidden'));
+  assert.ok(s.projects.includes('icon'));
   assert.ok(s.project_groups.includes('project_id'));
   assert.ok(!s.items.includes('check'));
 });

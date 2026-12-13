@@ -77,8 +77,11 @@ def main():
             page.keyboard.press('Escape'); page.wait_for_timeout(100)
 
             # Projekt anlegen (Projekte-Ansicht)
-            page.click('.nav a[data-href="#/projects"]'); page.click('button:has-text("+ Projekt")'); page.fill('.modal input', 'Alpha'); page.click('.modal button.primary')
+            page.click('.nav a[data-href="#/projects"]'); page.click('button:has-text("+ Projekt")'); page.fill('.modal input', 'Alpha')
+            assert page.locator('.icon-picker button').count() == 10
+            page.click('.icon-picker button:has-text("Arbeit")'); page.click('.modal button.primary')
             page.wait_for_selector('h1:has-text("Alpha")')
+            assert page.locator('.picon[data-icon="briefcase"]').count() == 1
             page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
             assert page.locator('.modal.sm select[aria-label="Zuordnung"] option:checked').inner_text() == 'Alpha'  # im Projekt: Projekt vorgewählt
             assert 'notizen' in page.locator('.modal.sm small').inner_text()
@@ -118,7 +121,7 @@ def main():
             assert page.evaluate('window.__xss') is None
             assert page.locator('.item img').count() == 0
             page.locator('.item:has-text("Idee") .title').click(); page.wait_for_selector('.modal')
-            page.fill('.modal textarea', '- punkt\n<script>window.__xss=2</script>\n[x](javascript:window.__xss=3)'); page.click('.modal button:has-text("Vorschau")')
+            page.fill('.modal textarea[aria-label="Text"]', '- punkt\n<script>window.__xss=2</script>\n[x](javascript:window.__xss=3)'); page.click('.modal button:has-text("Vorschau")')
             page.wait_for_selector('.overlay >> nth=1')
             assert page.locator('.overlay').count() == 2  # Vorschau öffnet ein eigenes Fenster
             assert page.evaluate('window.__xss') is None
@@ -209,6 +212,10 @@ def main():
             sb, db = src.bounding_box(), dst.bounding_box()
             page.mouse.move(sb['x'] + 5, sb['y'] + 5); page.mouse.down(); page.mouse.move(db['x'] + 30, db['y'] + 40, steps=8); page.mouse.up(); page.wait_for_timeout(300)
             assert page.locator('.daycol.today .item:has-text("Erstes Todo")').count() == 1
+            # Projekt-Symbol ändern
+            page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('button[title="Projekt-Einstellungen"]')
+            page.click('.icon-picker button:has-text("Zuhause")'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('.picon[data-icon="home"]')
+            assert [r for r in tables['projects'].values()][0]['icon'] == 'home'
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('h2:has-text("Heute")').count() == 1
@@ -232,6 +239,38 @@ def main():
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Horizontales Scrollen auf Mobil'
             page.screenshot(path='/tmp/ph-mobile.png')
             page.set_viewport_size({'width': 1200, 'height': 900}); page.click('.nav a[data-href="#/overview"]'); page.screenshot(path='/tmp/ph-desktop.png')
+            # Handy: drei Erfassen-Buttons, Detailkarte vollständig sichtbar und ohne seitliches Scrollen
+            mob = b.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, service_workers='block')
+            mob.route(f'{SB}/**', handle)
+            mob.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=TEST_CONFIG))
+            m = mob.new_page(); m.on('pageerror', lambda e: errors.append(str(e)))
+            m.add_init_script(f"localStorage.setItem('ph.session', JSON.stringify({{access_token:'{jwt()}',refresh_token:'r',expires_at:Date.now()+3600000,user:{{id:'00000000-0000-4000-8000-0000000000a1',email:'t@example.ch'}}}}))")
+            m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
+            m.locator('.fab').tap(); q = m.locator('.modal.sm textarea'); q.tap()
+            q.fill('Handy eins'); m.locator('button:has-text("Erfassen + weiter")').tap(); m.wait_for_timeout(300)
+            assert q.input_value() == '' and m.evaluate("document.activeElement.classList.contains('quick-input')"), 'Maske und Fokus müssen bleiben'
+            q.fill('Handy zwei'); m.locator('.quick-actions button:text-is("Erfassen")').tap(); m.wait_for_timeout(300)
+            assert m.locator('.overlay').count() == 0
+            long_title = 'Handy drei mit einem sehr langen Titel, der über mehrere Zeilen umbrechen muss ' + 'x' * 80
+            m.locator('.fab').tap(); m.locator('.modal.sm textarea').fill(long_title); m.locator('button:has-text("Erfassen + öffnen")').tap()
+            m.wait_for_selector('.modal textarea.title-input'); m.wait_for_timeout(300)
+            assert m.locator('.overlay').count() == 1
+            t = m.locator('textarea.title-input')
+            assert t.input_value() == long_title and t.bounding_box()['height'] > 70, t.bounding_box()
+            size = m.evaluate("(() => { const d = document.querySelector('.modal'); return [d.scrollWidth, d.clientWidth, d.getBoundingClientRect().top]; })()")
+            assert size[0] <= size[1] and size[2] >= 0, size
+            m.screenshot(path='/tmp/ph-editor.png')
+            m.evaluate("document.querySelector('.modal').scrollTop = 9999")
+            assert m.locator('.modal-head button').bounding_box()['y'] >= 0, 'Schliessen bleibt erreichbar'
+            m.locator('.modal-head button').tap()
+            m.locator('.fab').tap(); m.screenshot(path='/tmp/ph-quick.png'); m.keyboard.press('Escape')
+            m.locator('.nav a[data-href="#/projects"]').tap(); m.locator('button:has-text("+ Projekt")').tap(); m.screenshot(path='/tmp/ph-picker.png'); m.keyboard.press('Escape')
+            m.screenshot(path='/tmp/ph-projects.png')
+            m.set_viewport_size({'width': 360, 'height': 300}); m.locator('.fab').tap()
+            box = m.locator('button:has-text("Erfassen + weiter")').bounding_box()
+            assert box['y'] >= 0 and box['y'] + box['height'] <= 300, ('Buttons müssen bei offener Tastatur sichtbar sein', box)
+            m.screenshot(path='/tmp/ph-keyboard.png')
+            mob.close()
             # KI
             page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('.tabs button:has-text("KI")')
             page.click('button:has-text("Challenge me")'); page.wait_for_selector('.finding')

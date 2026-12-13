@@ -1,4 +1,6 @@
 // DOM-Helfer ohne innerHTML für Nutzerdaten (Ausnahme: renderMarkdown, das selbst maskiert).
+import { iconEl, PROJECT_ICONS, projectIconKey } from './icons.js';
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -65,3 +67,29 @@ export function confirmDialog(text, okLabel = 'Löschen') {
 export const field = (label, input, hint) => h('label', { class: 'field' }, h('span', null, label), input, hint && h('small', null, hint));
 export const COLOR_COUNT = 12;
 export const colorClass = (i) => `c${((i % COLOR_COUNT) + COLOR_COUNT) % COLOR_COUNT}`;
+
+// Projekt-Symbol in der Projektfarbe
+export function projectIcon(project, opts) {
+  const key = projectIconKey(project.icon);
+  const el = iconEl(key, opts);
+  el.className = `ico picon ${colorClass(project.color)}`;
+  el.dataset.icon = key;
+  return el;
+}
+
+export function iconPicker(value) {
+  let selected = projectIconKey(value);
+  const buttons = PROJECT_ICONS.map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(key === selected), class: key === selected ? 'active' : '',
+    onclick: () => {
+      selected = key;
+      for (const b of buttons) { const on = b.dataset.key === key; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
+    }, dataset: { key } }, iconEl(key, { size: 20 }), h('span', null, label)));
+  return { el: h('div', { class: 'field' }, h('span', null, 'Symbol'), h('div', { class: 'icon-picker', role: 'group', 'aria-label': 'Symbol' }, buttons)), get: () => selected };
+}
+
+// Textarea wächst mit dem Inhalt (Obergrenze per CSS max-height). Rückgabe: Höhe neu berechnen.
+export function autoGrow(el) {
+  const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; };
+  el.addEventListener('input', fit);
+  return fit;
+}
