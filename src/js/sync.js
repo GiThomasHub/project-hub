@@ -20,33 +20,44 @@ export function createSync({ store, api, onChange = () => {}, onStatus = () => {
     return row;
   }
 
+  // Früher abgelehnte Änderungen wurden aus der Outbox gestrichen und nur protokolliert: einmalig wieder einreihen.
+  async function requeueLegacy() {
+    const log = (await store.metaGet('sync_errors')) || [];
+    if (!log.length) return;
+    const queued = new Set((await store.outboxAll()).map((e) => `${e.table}:${e.id}`));
+    for (const f of log) {
+      if (queued.has(`${f.table}:${f.id}`)) continue;
+      const row = await store.get(f.table, f.id);
+      if (row) await store.outboxUpsert(f.table, row);
+    }
+    await store.metaSet('sync_errors', []);
+  }
+
+  // Abgelehnte Änderungen bleiben in der Outbox (mit Fehlertext) und werden bei jedem Durchgang erneut versucht.
   async function push() {
+    await requeueLegacy();
     const entries = (await store.outboxAll()).sort((a, b) => PUSH_ORDER.indexOf(a.table) - PUSH_ORDER.indexOf(b.table) || a.seq - b.seq);
     for (const e of entries) {
       const res = await api.upsert(e.table, [stripLocal(e.row)]);
       if (res.ok) { await store.outboxRemove(e.seq, e.row); continue; }
-      if (res.status === 401 || res.status === 429 || res.status >= 500 || res.network) throw new SyncPause(res);
-      if (res.status === 409) { // Fremdschlüssel evtl. noch nicht angekommen: wenige Wiederholungen, dann aufgeben
-        const k = `tries:${e.table}:${e.id}`;
-        const n = ((await store.metaGet(k)) || 0) + 1;
-        await store.metaSet(k, n);
-        if (n < 5) throw new SyncPause(res);
-      }
-      // Dauerhaft abgelehnt (z. B. Check-Constraint): nicht ewig blockieren, aber sichtbar merken
-      const errs = (await store.metaGet('sync_errors')) || [];
-      errs.push({ table: e.table, id: e.id, status: res.status, at: nowIso(), msg: String(res.message || '').slice(0, 200) });
-      await store.metaSet('sync_errors', errs.slice(-20));
-      await store.outboxRemove(e.seq);
+      if (isTemporary(res)) throw new SyncPause(res);
+      await store.outboxFail(e.seq, { status: res.status, at: nowIso(), msg: String(res.message || '').slice(0, 200) });
     }
   }
 
+  // Scheitert eine Tabelle dauerhaft, werden die übrigen trotzdem geladen.
   async function pull() {
     const pending = new Map((await store.outboxAll()).map((e) => [`${e.table}:${e.id}`, e.row]));
+    let failed = null;
     for (const table of TABLES) {
       let cursor = (await store.metaGet(`cursor:${table}`)) || null;
       for (;;) {
         const res = await api.pull(table, cursor, PAGE);
-        if (!res.ok) throw new SyncPause(res);
+        if (!res.ok) {
+          if (isTemporary(res)) throw new SyncPause(res);
+          failed ||= { table, status: res.status };
+          break;
+        }
         const rows = res.rows;
         const merged = [];
         for (const r of rows) {
@@ -63,17 +74,36 @@ export function createSync({ store, api, onChange = () => {}, onStatus = () => {
         if (rows.length < PAGE || stuck) break;
       }
     }
+    return failed;
+  }
+
+  async function failedEntries() { return (await store.outboxAll()).filter((e) => e.error); }
+
+  // Abgelehnte Änderung aufgeben. Cursor zurücksetzen, damit der Serverstand neu geladen wird.
+  async function discard(seq) {
+    const e = (await store.outboxAll()).find((x) => x.seq === seq);
+    if (!e) return;
+    await store.outboxRemove(seq);
+    await store.metaSet(`cursor:${e.table}`, null);
   }
 
   async function runOnce() {
     onStatus({ state: 'syncing' });
     try {
-      await push(); await pull();
-      await store.metaSet('last_sync', nowIso());
-      onStatus({ state: 'ok', at: nowIso() });
+      await push();
+      const pullError = await pull();
+      const rejected = (await failedEntries()).length;
+      if (pullError) onStatus({ state: 'error', ...pullError });
+      else if (rejected) onStatus({ state: 'rejected', count: rejected });
+      else {
+        await store.metaSet('last_sync', nowIso());
+        onStatus({ state: 'ok', at: nowIso() });
+      }
     } catch (e) {
-      if (e instanceof SyncPause) onStatus({ state: e.res.status === 401 ? 'auth' : 'offline', status: e.res.status });
-      else { onStatus({ state: 'error', message: e?.message }); throw e; }
+      if (e instanceof SyncPause) {
+        const { status, network } = e.res;
+        onStatus({ state: status === 401 ? 'auth' : network ? 'offline' : 'server', status });
+      } else { onStatus({ state: 'error', message: e?.message }); throw e; }
     }
   }
 
@@ -85,8 +115,11 @@ export function createSync({ store, api, onChange = () => {}, onStatus = () => {
   }
 
   async function pendingCount() { return (await store.outboxAll()).length; }
-  return { mutate, sync, push, pull, pendingCount };
+  return { mutate, sync, push, pull, pendingCount, failedEntries, discard };
 }
+
+// Vorübergehend = später unverändert erneut versuchen und den Durchgang abbrechen.
+const isTemporary = (res) => res.network || res.status === 401 || res.status === 429 || res.status >= 500;
 
 class SyncPause extends Error { constructor(res) { super('sync pausiert'); this.res = res; } }
 

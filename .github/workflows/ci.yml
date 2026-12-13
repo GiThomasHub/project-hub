@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - name: Syntax
         run: |
-          find src supabase/functions -name '*.js' -print0 | xargs -0 -n1 node --check
+          find src scripts supabase/functions \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
           node --input-type=module -e "import { stripTypeScriptTypes } from 'node:module'; import fs from 'node:fs'; import cp from 'node:child_process'; for (const d of fs.readdirSync('supabase/functions')) { const f = 'supabase/functions/' + d + '/index.ts'; if (!fs.existsSync(f)) continue; fs.writeFileSync('/tmp/' + d + '.mjs', stripTypeScriptTypes(fs.readFileSync(f, 'utf8'), { mode: 'strip' })); cp.execFileSync('node', ['--check', '/tmp/' + d + '.mjs']); console.log('ok', f); }"
       - name: Tests
         run: node --test test/*.test.mjs
@@ -29,6 +29,18 @@ jobs:
         run: |
           if grep -rEn "sb_secret_|service_role[\"' ]*[:=][\"' ]*ey|sk-ant-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{20,}" -I src supabase docs test README.md; then
             echo "Möglicher Secret im Repo gefunden"; exit 1; fi
+  supabase-schema:
+    # Rot = Migration aus diesem PR (oder eine ältere) fehlt in der produktiven Datenbank: vor dem Merge einspielen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/check-schema.mjs
   sql:
     runs-on: ubuntu-latest
     timeout-minutes: 10

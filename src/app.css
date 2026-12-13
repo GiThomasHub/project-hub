@@ -160,3 +160,7 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 .btn-done:hover { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .btn-done.on { background: var(--ok); color: #fff; }
 .link-x { margin-left: auto; }
+
+/* Abgehakt/wieder geöffnet: Zeile blendet kurz verzögert aus, bevor sie die Liste verlässt */
+.item.leaving { opacity: 0; transition: opacity .4s ease .8s; }
+.sync.rejected, .sync.server { color: var(--danger); }

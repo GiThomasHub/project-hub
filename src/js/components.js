@@ -22,7 +22,13 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
   return h('li', { class: `item${it.done ? ' done' : ''}`, dataset: { id: it.id } },
     handle && h('span', { class: 'handle', title: 'Ziehen zum Sortieren', 'aria-label': 'Ziehen zum Sortieren' }, '⠿'),
     it.kind === 'todo'
-      ? h('input', { type: 'checkbox', class: 'check', checked: it.done || null, 'aria-label': 'Erledigt', onchange: (e) => app.actions.toggleDone(it.id, e.target.checked) })
+      ? h('input', { type: 'checkbox', class: 'check', checked: it.done || null, 'aria-label': 'Erledigt', onchange: (e) => {
+          const row = e.target.closest('li');
+          ctx.holdRender(1200);
+          row.classList.toggle('done', e.target.checked);
+          row.classList.add('leaving');
+          app.actions.toggleDone(it.id, e.target.checked);
+        } })
       : h('span', { class: 'muted', title: 'Notiz' }, iconEl('note', { size: 16 })),
     h('div', { class: 'grow' },
       h('div', { class: 'title', tabindex: 0, role: 'button', onclick: () => openItemEditor(ctx, it.id), onkeydown: (e) => { if (e.key === 'Enter') openItemEditor(ctx, it.id); } }, it.title || '(ohne Titel)'),

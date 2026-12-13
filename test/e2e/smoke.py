@@ -212,6 +212,12 @@ def main():
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('h2:has-text("Heute")').count() == 1
+            # Abhaken: Zeile bleibt kurz stehen und verschwindet dann ohne weiteren Klick
+            row = page.locator('.item:has-text("Viertes Todo")')
+            row.locator('input.check').check(); page.wait_for_timeout(300)
+            assert row.count() == 1, 'darf nicht sofort verschwinden'
+            page.wait_for_timeout(1500)
+            assert row.count() == 0, 'muss ohne weiteren Klick verschwinden'
             # Persistenz an den (Mock-)Server
             page.wait_for_timeout(500)
             assert len(tables['items']) == 5 and len(tables['projects']) == 1 and len(tables['project_groups']) == 1, {k: len(v) for k, v in tables.items()}

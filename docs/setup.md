@@ -39,6 +39,13 @@ Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die ve
 - **Claude-API-Key** (console.anthropic.com) speichern. Er wird im Vault verschlüsselt und nie zurückgegeben. Monatsbudget setzen.
 - **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Metadata R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
 
+## Updates mit neuer Migration
+1. Neue Datei aus `supabase/migrations/` im Supabase SQL Editor ausführen (**vor** dem Merge).
+2. Im PR den Check `supabase-schema` erneut laufen lassen. Er muss grün sein.
+3. Mergen. Der Deploy prüft nochmals und bricht ab, falls Tabellen oder Spalten fehlen.
+
+Geprüft werden nur Tabellen und Spalten, nicht Constraints, Policies, Trigger, Funktionen oder Edge Functions.
+
 ## Betrieb
 - **Offline**: Änderungen werden lokal gespeichert und später gesendet. Anhänge brauchen eine Verbindung.
 - **Version**: Der Footer zeigt Version und Stand des letzten Deployments (`version.json`, wird vom Deploy-Workflow geschrieben).
