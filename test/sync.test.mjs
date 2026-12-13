@@ -92,13 +92,50 @@ test('Reihenfolge: Projekt vor Item (Fremdschlüssel)', async () => {
   assert.deepEqual(calls.slice(0, 2), ['projects', 'items']);
 });
 
-test('Dauerhaft abgelehnte Zeile blockiert die Outbox nicht und wird gemerkt', async () => {
+test('Abgelehnte Zeile bleibt erhalten, blockiert andere nicht und geht nach der Korrektur raus', async () => {
+  const s = fakeServer(); const d = device(s); const states = [];
+  const sync = createSync({ store: d.store, api: s.api, onStatus: (x) => states.push(x.state) });
+  const orig = s.api.upsert;
+  s.api.upsert = async (t, r) => (t === 'items' && r[0].id === ID1 ? { ok: false, status: 400, message: 'Spalte fehlt' } : orig(t, r));
+  const ID2 = '33333333-3333-4333-8333-333333333333';
+  await d.store.outboxUpsert('items', { id: ID1, title: 'abgelehnt', updated_at: '2026-01-01T00:00:00Z' });
+  await d.store.outboxUpsert('items', { id: ID2, title: 'gut', updated_at: '2026-01-01T00:00:00Z' });
+  await sync.sync();
+  assert.ok(s.tables.items.has(ID2));
+  assert.equal((await sync.failedEntries())[0].error.msg, 'Spalte fehlt');
+  assert.equal(states.at(-1), 'rejected');
+  s.api.upsert = orig; // Migration eingespielt
+  await sync.sync();
+  assert.equal(await sync.pendingCount(), 0);
+  assert.ok(s.tables.items.has(ID1));
+  assert.equal(states.at(-1), 'ok');
+});
+
+test('Altes Fehlerprotokoll: lokale Zeile wird nachgesendet, Protokoll geleert', async () => {
   const s = fakeServer(); const d = device(s);
-  s.setReject(400);
+  await d.store.put('items', { id: ID1, title: 'früher gestrichen', updated_at: '2026-01-01T00:00:00Z' });
+  await d.store.metaSet('sync_errors', [{ table: 'items', id: ID1, status: 400 }, { table: 'items', id: ID1, status: 400 }]);
+  await d.sync.sync();
+  assert.equal(s.tables.items.get(ID1).title, 'früher gestrichen');
+  assert.deepEqual(await d.store.metaGet('sync_errors'), []);
+});
+
+test('Fehlende Tabelle: übrige Tabellen werden trotzdem geladen, Status ist nicht "offline"', async () => {
+  const s = fakeServer(); const d = device(s); const states = [];
+  const orig = s.api.pull;
+  s.api.pull = async (t, c, l) => (t === 'project_groups' ? { ok: false, status: 404 } : orig(t, c, l));
+  s.tables.items.set(ID1, { id: ID1, title: 'vom Server', updated_at: '2026-01-01T00:00:00Z', server_ts: '2026-01-01T00:00:00Z' });
+  await createSync({ store: d.store, api: s.api, onStatus: (x) => states.push(x) }).sync();
+  assert.equal((await d.store.getAll('items')).length, 1);
+  assert.deepEqual(states.at(-1), { state: 'error', table: 'project_groups', status: 404 });
+});
+
+test('Verworfene Änderung verlässt die Outbox', async () => {
+  const s = fakeServer(); const d = device(s); s.setReject(400);
   await d.sync.mutate('items', { id: ID1, title: 'kaputt', kind: 'todo' });
   await d.sync.sync();
+  await d.sync.discard((await d.sync.failedEntries())[0].seq);
   assert.equal(await d.sync.pendingCount(), 0);
-  assert.equal((await d.store.metaGet('sync_errors')).length, 1);
 });
 
 test('Server-Fehler 500 und 401 pausieren, Outbox bleibt erhalten', async () => {
@@ -109,7 +146,10 @@ test('Server-Fehler 500 und 401 pausieren, Outbox bleibt erhalten', async () => 
   await d.store.outboxUpsert('items', { id: ID1, title: 'x', updated_at: '2026-01-01T00:00:00Z' });
   await sync.sync();
   assert.equal(await sync.pendingCount(), 1);
-  assert.ok(states.includes('offline'));
+  assert.ok(states.includes('server'));
+  s.setReject(null); s.setOnline(false);
+  await sync.sync();
+  assert.equal(states.at(-1), 'offline');
 });
 
 test('Pull paginiert über mehrere Seiten', async () => {

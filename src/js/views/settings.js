@@ -32,9 +32,17 @@ export async function renderSettings(root, ctx) {
   const tier = h('select', null, [['fast', 'Schnell (Haiku)'], ['balanced', 'Ausgewogen (Sonnet)'], ['deep', 'Tief (Opus)'], ['frontier', 'Frontier (Fable)']].map(([v, l]) => h('option', { value: v }, l))); tier.value = s.llm_tier;
   const effort = h('select', null, [['low', 'niedrig'], ['medium', 'mittel'], ['high', 'hoch'], ['xhigh', 'sehr hoch'], ['max', 'maximal']].map(([v, l]) => h('option', { value: v }, l))); effort.value = s.llm_effort;
   const budget = h('input', { type: 'number', min: 0, max: 1000, step: 1, value: s.monthly_budget_usd });
-  const errors = (await store.metaGet('sync_errors')) || [];
+  const failed = await ctx.sync.failedEntries();
+  const retry = async () => { await ctx.sync.sync().catch(() => {}); renderSettings(root, ctx); };
+  const failedCard = failed.length > 0 && h('div', { class: 'card' }, h('h3', null, `Nicht übertragen (${failed.length})`),
+    h('p', { class: 'muted small' }, 'Diese Änderungen liegen nur auf diesem Gerät. Sie werden bei jedem Sync erneut versucht.'),
+    h('ul', { class: 'list' }, failed.map((f) => h('li', { class: 'item' },
+      h('div', { class: 'grow' }, h('div', null, f.row.title || f.row.name || f.table), h('div', { class: 'muted small' }, `${f.table} · ${f.error.status} · ${f.error.msg}`)),
+      h('button', { onclick: async () => { if (await confirmDialog('Diese Änderung verwerfen? Sie wird nie an den Server gesendet.', 'Verwerfen')) { await ctx.sync.discard(f.seq); await retry(); } } }, 'Verwerfen')))),
+    h('button', { class: 'primary', onclick: retry }, 'Erneut senden'));
 
   mount(root, h('h1', null, 'Einstellungen'),
+    failedCard,
     h('div', { class: 'card' }, h('h3', null, 'Konto'), h('p', null, api.user?.email || '–'),
       h('div', { class: 'row' }, h('button', { onclick: async () => { await api.signOut(); location.hash = '#/'; location.reload(); } }, 'Abmelden'))),
     keyCard('claude_api_key', 'Claude-API-Key', 'sk-ant-…', 'Dein eigener Key von console.anthropic.com. Wird serverseitig verschlüsselt gespeichert und nur von der KI-Funktion verwendet.'),
@@ -46,10 +54,9 @@ export async function renderSettings(root, ctx) {
     h('div', { class: 'card' }, h('h3', null, 'Daten'),
       h('div', { class: 'row' },
         h('button', { onclick: async () => {
-          const data = { exported_at: new Date().toISOString(), projects: await store.getAll('projects'), items: await store.getAll('items'), attachments: await store.getAll('attachments') };
+          const data = { exported_at: new Date().toISOString(), projects: await store.getAll('projects'), items: await store.getAll('items'), attachments: await store.getAll('attachments'), project_groups: await store.getAll('project_groups') };
           const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `project-hub-export-${new Date().toISOString().slice(0, 10)}.json` });
           a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         } }, 'Export (JSON)'),
-        h('button', { onclick: async () => { if (await confirmDialog('Lokalen Cache leeren und neu vom Server laden? Nicht gesendete Änderungen gehen verloren.', 'Leeren')) { await store.clear(); location.reload(); } } }, 'Lokalen Cache zurücksetzen')),
-      errors.length ? h('p', { class: 'badge overdue' }, `${errors.length} Änderungen wurden vom Server abgelehnt (zuletzt ${errors.at(-1).table})`) : null));
+        h('button', { onclick: async () => { const n = await ctx.sync.pendingCount(); if (await confirmDialog(`Lokalen Cache leeren und neu vom Server laden? ${n ? `${n} noch nicht gesendete Änderungen gehen verloren.` : 'Alle Änderungen sind übertragen.'}`, 'Leeren')) { await store.clear(); location.reload(); } } }, 'Lokalen Cache zurücksetzen'))));
 }

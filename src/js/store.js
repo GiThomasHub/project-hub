@@ -20,6 +20,10 @@ export function memoryStore() {
       const e = outbox.find((x) => x.seq === seqNo);
       if (e && (!expectedRow || e.row.updated_at === expectedRow.updated_at)) outbox = outbox.filter((x) => x.seq !== seqNo);
     },
+    async outboxFail(seqNo, error) {
+      const e = outbox.find((x) => x.seq === seqNo);
+      if (e) e.error = error;
+    },
     async metaGet(k) { return meta.get(k); },
     async metaSet(k, v) { meta.set(k, v); },
     async clear() { for (const m of Object.values(t)) m.clear(); outbox = []; meta.clear(); },
@@ -67,6 +71,11 @@ export function idbStore(name = 'project-hub') {
       const s = tx.objectStore('outbox');
       const e = await rq(s.get(seq));
       if (e && (!expectedRow || e.row.updated_at === expectedRow.updated_at)) s.delete(seq);
+    }),
+    outboxFail: (seq, error) => run(['outbox'], 'readwrite', async (tx) => {
+      const s = tx.objectStore('outbox');
+      const e = await rq(s.get(seq));
+      if (e) s.put({ ...e, error });
     }),
     metaGet: (k) => run(['meta'], 'readonly', (tx) => rq(tx.objectStore('meta').get(k))),
     metaSet: (k, v) => run(['meta'], 'readwrite', (tx) => rq(tx.objectStore('meta').put(v, k))),

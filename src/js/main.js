@@ -33,11 +33,19 @@ function startApp() {
   });
   const app = createState({ sync, store, api });
   appRef = app;
-  const ctx = { app, api, sync, store, filters: {}, rerender: () => route() };
+  // Nach dem Abhaken bleibt die Zeile kurz sichtbar, bevor neu gezeichnet wird.
+  let holdUntil = 0; let holdTimer;
+  const ctx = { app, api, sync, store, filters: {}, rerender: () => route(), holdRender: (ms) => { holdUntil = Date.now() + ms; } };
 
   const syncLabel = h('span', { class: 'sync', role: 'status' }, '');
   function setSyncLabel(s) {
-    const map = { syncing: 'Synchronisiere …', ok: 'Synchronisiert', offline: 'Offline, Änderungen werden nachgesendet', error: 'Sync-Fehler', auth: 'Neu anmelden' };
+    const map = {
+      syncing: 'Synchronisiere …', ok: 'Synchronisiert', auth: 'Neu anmelden',
+      offline: 'Offline, Änderungen werden nachgesendet',
+      server: `Serverfehler (${s.status}), neuer Versuch folgt`,
+      rejected: `${s.count} nicht übertragen, siehe Einstellungen`,
+      error: s.table ? `Sync-Fehler: ${s.table} (${s.status}), siehe Einstellungen` : 'Sync-Fehler',
+    };
     syncLabel.className = `sync ${s.state}`; syncLabel.textContent = map[s.state] || '';
   }
 
@@ -132,8 +140,11 @@ function startApp() {
 
   let dirty = false;
   const requestRender = () => {
+    const wait = holdUntil - Date.now();
+    if (wait > 0) { clearTimeout(holdTimer); holdTimer = setTimeout(requestRender, wait); return; }
     const a = document.activeElement;
-    if (a && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { dirty = true; return; }
+    // Checkboxen ausgenommen: dort gibt es keine Eingabe, die beim Neuzeichnen verloren ginge.
+    if (a && a.type !== 'checkbox' && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { dirty = true; return; }
     route();
   };
   main.addEventListener('focusout', () => { if (dirty) { dirty = false; setTimeout(route, 0); } });

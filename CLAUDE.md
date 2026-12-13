@@ -7,6 +7,8 @@
 - Keine Secrets im Repo. Der Supabase Publishable Key in `src/config.js` ist öffentlich; Secret/Service-Keys nie ins Frontend.
 - Frontend ohne Abhängigkeiten und ohne Build-Schritt (Vanilla JS, ES-Module). Keine Inline-Styles/-Skripte (CSP).
 
+- Schema-Änderungen nur als neue Datei in `supabase/migrations/`, abwärtskompatibel. Im PR darauf hinweisen: vor dem Merge einspielen (Check `supabase-schema`).
+
 ## Architektur
 - `src/`: statische SPA (Hash-Routing, PWA, IndexedDB-Cache mit Outbox).
 - `supabase/`: Migrationen (RLS auf allen Tabellen), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`), SQL-Tests.
