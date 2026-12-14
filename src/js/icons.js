@@ -24,7 +24,19 @@ const PATHS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/>',
+  home: '<path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  banknote: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11L21 7H6"/>',
+  book: '<path d="M12 6c-2-1.5-5-2-9-1v14c4-1 7-.5 9 1 2-1.5 5-2 9-1V5c-4-1-7-.5-9 1Z"/><path d="M12 6v14"/>',
+  heart: '<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11Z"/>',
+  plane: '<path d="M10.5 9V4.5a1.5 1.5 0 0 1 3 0V9l8 5v2l-8-2.5V18l2 1.5V21L12 20l-3.5 1v-1.5l2-1.5v-4.5l-8 2.5v-2Z"/>',
 };
+
+// Wählbare Projekt-Symbole (Schlüssel wird in projects.icon gespeichert)
+export const PROJECT_ICONS = [['folder', 'Projekt'], ['briefcase', 'Arbeit'], ['home', 'Zuhause'], ['code', 'Code'], ['banknote', 'Finanzen'],
+  ['cart', 'Einkauf'], ['book', 'Lernen'], ['heart', 'Gesund'], ['plane', 'Reisen'], ['bulb', 'Idee']];
+export const projectIconKey = (key) => (PROJECT_ICONS.some(([k]) => k === key) ? key : 'folder');
 
 // SVG-Markup als String, z. B. für h(..., { html: icon('lock') }) oder in Template-Fragmenten.
 export function icon(name, { size = 18 } = {}) {

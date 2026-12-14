@@ -1,4 +1,4 @@
-import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT } from '../ui.js';
+import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker } from '../ui.js';
 import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
@@ -28,7 +28,7 @@ export function renderProject(root, ctx, id) {
 
   const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
   const head = h('div', { class: 'row between' },
-    h('div', { class: 'row' }, h('span', { class: `dot ${colorClass(p.color)}` }), h('h1', null, p.name)),
+    h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name)),
     h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, iconEl('gear')));
 
   const todoActions = h('div', { class: 'row end' },
@@ -146,15 +146,17 @@ function projectSettings(ctx, p) {
     const folder = h('input', { value: p.pc_folder || '', placeholder: 'C:\\Projekte\\name oder /home/user/projects/name', maxlength: 500 });
     const status = h('select', null, ['active:Aktiv', 'paused:Pausiert', 'done:Abgeschlossen', 'archived:Archiviert'].map((s) => h('option', { value: s.split(':')[0] }, s.split(':')[1]))); status.value = p.status;
     const color = h('select', null, [...Array(COLOR_COUNT)].map((_, i) => h('option', { value: i }, `Farbe ${i + 1}`))); color.value = String(p.color);
+    const symbol = iconPicker(p.icon);
     const optout = h('input', { type: 'checkbox', checked: p.llm_optout || null });
     body.append(field('Name', name), field('Beschreibung', desc), field('GitHub-Repo', repo), field('PC-Ordner (nur Text)', folder),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Status', status)), h('div', { class: 'grow' }, field('Farbe', color))),
+      symbol.el,
       h('label', { class: 'row' }, optout, 'KI für dieses Projekt sperren (nichts wird an Anthropic gesendet)'),
       h('div', { class: 'row between' }, h('button', { class: 'danger', onclick: async () => { if (await confirmDialog('Projekt samt allen Einträgen löschen?')) { await app.actions.deleteProject(p.id); close(); location.hash = '#/projects'; } } }, 'Projekt löschen'),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: async () => {
           if (!name.value.trim()) return toast('Name fehlt', 'error');
           if (repo.value.trim() && !isRepoName(repo.value.trim())) return toast('Repo-Format: owner/name', 'error');
-          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, llm_optout: optout.checked });
+          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, icon: symbol.get(), llm_optout: optout.checked });
           await app.reload(); close();
         } }, 'Speichern'))));
   });
