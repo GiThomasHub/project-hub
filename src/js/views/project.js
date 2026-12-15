@@ -3,7 +3,7 @@ import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { projectMailText, sendByEmail } from '../mail.js';
-import { sortByKey, safeUrl } from '../util.js';
+import { sortByKey, safeUrl, nowIso, formatDate } from '../util.js';
 import { enableDnd } from '../dnd.js';
 import { isRepoName } from '../validate.js';
 
@@ -55,12 +55,43 @@ export function renderProject(root, ctx, id) {
   }
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
-    p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p),
+    p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p), progressCard(ctx, p, f),
     h('div', { class: 'tabs' }, tabBtn('todos', `Checkliste (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
   if (tab === 'todos' && sf.on) enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
+}
+
+// Persönliche Notiz "Aktueller Stand": gespeichert = gesperrt mit Datum, "Bearbeiten" öffnet das Feld wieder.
+// Entwurf und Modus liegen in ctx.filters, damit ein Neuzeichnen (z. B. durch Sync) nichts verwirft.
+function progressCard(ctx, p, f) {
+  const { app } = ctx;
+  const st = (f[`note:${p.id}`] ||= { editing: false, draft: '', focus: false });
+  const saved = (p.progress_note || '').trim();
+  if (!st.editing) {
+    return h('div', { class: 'card' },
+      h('div', { class: 'row between' }, h('h3', null, 'Aktueller Stand'),
+        h('button', { onclick: () => { st.editing = true; st.draft = p.progress_note || ''; st.focus = true; ctx.rerender(); } }, iconEl('pencil', { size: 16 }), ' Bearbeiten')),
+      saved
+        ? [mdBox(saved), p.progress_note_at && h('p', { class: 'muted small' }, `Gespeichert am ${formatDate(p.progress_note_at)}`)]
+        : h('p', { class: 'muted small' }, 'Noch kein Stand hinterlegt: Wo steht das Projekt, was kommt als Nächstes?'));
+  }
+  const text = h('textarea', { rows: 6, maxlength: 5000, 'aria-label': 'Aktueller Stand', placeholder: 'Wo steht das Projekt? Was kommt als Nächstes?',
+    oninput: (e) => { st.draft = e.target.value; } });
+  text.value = st.draft;
+  if (st.focus) { st.focus = false; setTimeout(() => { if (text.isConnected) text.focus(); }, 0); }
+  return h('div', { class: 'card' },
+    h('h3', null, 'Aktueller Stand'), text,
+    h('div', { class: 'row end' },
+      h('button', { onclick: () => { st.editing = false; ctx.rerender(); } }, 'Abbrechen'),
+      h('button', { class: 'primary', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        const value = st.draft.trim();
+        st.editing = false;
+        await app.actions.updateProject(p.id, { progress_note: value, progress_note_at: value ? nowIso() : null });
+        await app.reload(); ctx.rerender();
+      } }, 'Speichern')));
 }
 
 function linksCard(ctx, p) {

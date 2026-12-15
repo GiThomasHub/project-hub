@@ -9,6 +9,14 @@ function fallbackUuid() {
 
 export const nowIso = () => new Date().toISOString();
 
+// Kleine Anzeige-Einstellungen (z. B. Sortierung) lokal merken; ohne Speicher gilt der Standard.
+export function getPref(key, allowed, fallback) {
+  try { const v = globalThis.localStorage?.getItem(`ph:${key}`); return allowed.includes(v) ? v : fallback; } catch { return fallback; }
+}
+export function setPref(key, value) {
+  try { globalThis.localStorage?.setItem(`ph:${key}`, value); } catch { /* privater Modus: nur für diese Sitzung */ }
+}
+
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -24,6 +32,12 @@ const pad = (n) => String(n).padStart(2, '0');
 export const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+// 15.12.2026
+export function formatDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
 
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 export function formatDue(iso, hasTime, now = new Date()) {

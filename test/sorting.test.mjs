@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sortItems, sortProjects, byDue, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
+import { formatDate } from '../src/js/util.js';
+
+const projects = [
+  { id: 'p1', name: 'Zebra', icon: 'cart', sort_key: 'a1' },
+  { id: 'p2', name: 'Äpfel', icon: 'folder', sort_key: 'a2' },
+  { id: 'p3', name: 'Mitte', icon: 'briefcase', sort_key: 'a0' },
+];
+const byId = (id) => projects.find((p) => p.id === id);
+const item = (id, title, project_id, created_at, sort_key = id) => ({ id, title, project_id, created_at, sort_key });
+const ids = (l) => l.map((x) => x.id);
+
+test('Standard ist Projekt bzw. Anzahl offen', () => {
+  assert.equal(ITEM_SORT_KEYS[0], 'project');
+  assert.equal(PROJECT_SORT_KEYS[0], 'open');
+});
+
+test('Einträge nach Projekt: Projekt alphabetisch, darin neueste zuoberst, privat zuletzt', () => {
+  const list = [
+    item('a', 'x', 'p1', '2026-12-01T10:00:00Z'), item('b', 'x', null, '2026-12-14T10:00:00Z'),
+    item('c', 'x', 'p2', '2026-12-02T10:00:00Z'), item('d', 'x', 'p1', '2026-12-05T10:00:00Z'), item('e', 'x', 'p2', '2026-12-09T10:00:00Z'),
+  ];
+  assert.deepEqual(ids(sortItems(list, 'project', byId)), ['e', 'c', 'd', 'a', 'b']);
+});
+
+test('Einträge alphabetisch: Umlaute und Gross-/Kleinschreibung, leerer Titel zuletzt', () => {
+  const list = [item('a', 'zebra', null, '1'), item('b', 'Ärger', null, '1'), item('c', '', null, '1'), item('d', 'Apfel', null, '1'), item('e', 'banane', null, '1')];
+  assert.deepEqual(ids(sortItems(list, 'alpha', byId)), ['d', 'b', 'e', 'a', 'c']);
+});
+
+test('Einträge nach Erstellung: neueste zuoberst, ohne created_at gilt updated_at', () => {
+  const list = [item('a', 't', null, '2026-12-01T00:00:00Z'), { id: 'b', title: 't', sort_key: 'b', updated_at: '2026-12-10T00:00:00Z' }, item('c', 't', null, '2026-12-05T00:00:00Z')];
+  assert.deepEqual(ids(sortItems(list, 'created', byId)), ['b', 'c', 'a']);
+});
+
+test('Manuell folgt sort_key; Eingabe wird nicht verändert', () => {
+  const list = [item('a', 't', null, '1', 'a3'), item('b', 't', null, '1', 'a1'), item('c', 't', null, '1', 'a2')];
+  assert.deepEqual(ids(sortItems(list, 'manual', byId)), ['b', 'c', 'a']);
+  assert.deepEqual(ids(list), ['a', 'b', 'c']);
+});
+
+test('byDue: früher zuerst, bei Gleichstand nach sort_key', () => {
+  const l = [{ id: 'a', due_at: '2026-12-03', sort_key: 'b' }, { id: 'b', due_at: '2026-12-03', sort_key: 'a' }, { id: 'c', due_at: '2026-12-01', sort_key: 'z' }];
+  assert.deepEqual(ids([...l].sort(byDue)), ['c', 'b', 'a']);
+});
+
+test('Projekte nach Anzahl offen: meiste zuoberst, bei Gleichstand alphabetisch', () => {
+  const open = { p1: 3, p2: 3, p3: 7 };
+  assert.deepEqual(ids(sortProjects(projects, 'open', (p) => open[p.id])), ['p3', 'p2', 'p1']);
+});
+
+test('Projekte alphabetisch, nach Symbol und manuell', () => {
+  assert.deepEqual(ids(sortProjects(projects, 'alpha', () => 0)), ['p2', 'p3', 'p1']);
+  // Reihenfolge der Symbole: folder, briefcase, ..., cart
+  assert.deepEqual(ids(sortProjects(projects, 'icon', () => 0)), ['p2', 'p3', 'p1']);
+  assert.deepEqual(ids(sortProjects(projects, 'manual', () => 0)), ['p3', 'p1', 'p2']);
+});
+
+test('Unbekanntes Symbol zählt als Ordner', () => {
+  const l = [{ id: 'x', name: 'B', icon: 'unbekannt', sort_key: 'a' }, { id: 'y', name: 'A', icon: 'briefcase', sort_key: 'b' }];
+  assert.deepEqual(ids(sortProjects(l, 'icon', () => 0)), ['x', 'y']);
+});
+
+test('formatDate: TT.MM.JJJJ, ungültig = leer', () => {
+  assert.equal(formatDate(new Date(2026, 11, 5, 12).toISOString()), '05.12.2026');
+  assert.equal(formatDate('kaputt'), '');
+});
