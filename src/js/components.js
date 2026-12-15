@@ -94,7 +94,7 @@ export function tagEditor(initial, known) {
     hints.replaceChildren(...rest.map((t) => h('button', { type: 'button', class: 'chip', title: 'Hinzufügen', onclick: () => { tags = [...tags, t].slice(0, 20); render(); } }, `+ #${t}`)));
   }
   render();
-  return { el: h('div', null, chips, h('div', { class: 'inputrow' }, input, ok), hints), get() { commit(); return tags; } };
+  return { el: h('div', null, chips, h('div', { class: 'inputrow' }, input, ok), hints), get() { commit(); return tags; }, count: () => tags.length };
 }
 
 export function openItemEditor(ctx, id) {
@@ -103,8 +103,8 @@ export function openItemEditor(ctx, id) {
   if (!it) return;
   modal(it.kind === 'note' ? 'Notiz' : 'Todo', (body, close) => {
     const dt = toLocalInputs(it.due_at);
-    // Mehrzeilig wachsend; Zeilenumbrüche gehören nicht in den Titel
-    const title = h('textarea', { class: 'title-input', rows: 1, maxlength: 500, 'aria-label': 'Titel', onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); } });
+    // Mehrzeilig wachsend (lange Titel); Zeilenumbrüche gehören nicht in den Titel: Enter speichert und schliesst.
+    const title = h('textarea', { class: 'title-input', rows: 1, maxlength: 500, 'aria-label': 'Titel', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) save(); } } });
     title.value = it.title;
     const fitTitle = autoGrow(title);
     const text = h('textarea', { rows: 8, 'aria-label': 'Text', maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
@@ -148,12 +148,35 @@ export function openItemEditor(ctx, id) {
     showDoneNote(isDone);
     const todoOnly = h('div', null,
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', time)),
-        h('div', { class: 'grow' }, field('Geschätzt', est))),
-      field('Wiederholung', recur));
-    const sync = () => { todoOnly.hidden = kind.value === 'note'; doneBtn.hidden = kind.value === 'note'; showDoneNote(kind.value === 'todo' && isDone); };
+        h('div', { class: 'grow' }, field('Geschätzt', est))));
+    // Einklappbar (standardmässig zu): Wiederholung, Priorität, Tags. Die Kurzfassung zeigt, was darin gesetzt ist.
+    const recurField = field('Wiederholung', recur);
+    const moreBox = h('div', { class: 'more-fields', id: 'item-more', hidden: true },
+      recurField, field('Priorität', prio), h('div', { class: 'field' }, h('span', null, 'Tags'), te.el));
+    const moreSummary = h('span', { class: 'muted small' });
+    const moreBtn = h('button', { type: 'button', class: 'toggle', 'aria-expanded': 'false', 'aria-controls': 'item-more', onclick: () => setMore(moreBox.hidden) },
+      iconEl('chevron'), h('span', null, 'Weitere Einstellungen'), moreSummary);
+    const summarize = () => {
+      const parts = [];
+      if (+prio.value) parts.push(prio.options[prio.selectedIndex].textContent);
+      if (kind.value === 'todo' && recur.value !== 'none') parts.push(recur.options[recur.selectedIndex].textContent);
+      if (te.count()) parts.push(`${te.count()} ${te.count() === 1 ? 'Tag' : 'Tags'}`);
+      return parts.length ? ` ${parts.join(' · ')}` : '';
+    };
+    function setMore(open) {
+      moreBox.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open));
+      moreSummary.textContent = open ? '' : summarize();
+    }
+    const sync = () => {
+      todoOnly.hidden = kind.value === 'note'; recurField.hidden = kind.value === 'note'; doneBtn.hidden = kind.value === 'note';
+      showDoneNote(kind.value === 'todo' && isDone);
+      if (moreBox.hidden) moreSummary.textContent = summarize();
+    };
     kind.addEventListener('change', sync); sync();
 
+    let saving = false; // Enter im Titel und Klick auf «Speichern» dürfen nicht doppelt speichern
     const save = async () => {
+      if (saving) return;
       const dd = fromLocalInputs(date.value, time.value);
       const patch = {
         kind: kind.value, title: title.value.replace(/\s*[\r\n]+\s*/g, ' ').trim(), body: text.value, project_id: proj.value || null, group_id: group.value || null, priority: +prio.value,
@@ -162,8 +185,8 @@ export function openItemEditor(ctx, id) {
         done: kind.value === 'todo' && isDone, done_note: kind.value === 'todo' && isDone ? (doneNote.value.trim() || null) : null, ...dd,
       };
       if (!patch.title && !patch.body) { toast('Titel oder Text fehlt', 'error'); return; }
-      await app.actions.updateItem(it.id, patch);
-      close();
+      saving = true;
+      try { await app.actions.updateItem(it.id, patch); close(); } finally { saving = false; }
     };
     const del = async () => { if (await confirmDialog('Eintrag löschen?')) { await app.actions.deleteItem(it.id); close(); } };
     const mail = () => sendByEmail(it.title || 'Notiz', itemMailText({ ...it, title: title.value, body: text.value }, it.project_id ? app.projectById(it.project_id) : null), { toast });
@@ -173,8 +196,7 @@ export function openItemEditor(ctx, id) {
       groupField,
       field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau')),
       todoOnly,
-      field('Priorität', prio),
-      h('div', { class: 'field' }, h('span', null, 'Tags'), te.el),
+      moreBtn, moreBox,
       attachmentsBlock(ctx, { item_id: it.id }),
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),

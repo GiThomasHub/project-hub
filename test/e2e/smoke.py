@@ -1,7 +1,7 @@
 """Smoke-Test im echten Browser (Playwright/Chromium) gegen eine gemockte Supabase-API.
 Aufruf: python3 test/e2e/smoke.py   (startet selbst einen statischen Server auf Port 8765)
 Prüft: Login-Seite, Erfassen per Quick-Add, Projekt, Notiz, Drag-and-drop, Planer, XSS-Maskierung, CSP-Verstösse."""
-import json, subprocess, sys, time, base64, re, os
+import json, subprocess, sys, time, base64, re, os, datetime
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'src')
@@ -61,6 +61,12 @@ def main():
             assert page.locator('button[title="Neues Projekt"]').count() == 0
             assert 'Version' in page.locator('.footer').inner_text()
             assert page.locator('.quick').count() == 0
+            # FAB (web): rechts am Inhaltsrand, überdeckt keinen Footer-Text (Version, Sync-Stand, Link)
+            fb0 = page.locator('.fab').bounding_box()
+            assert fb0['x'] > 600, fb0
+            for part in page.locator('.footer > *').all():
+                pb = part.bounding_box()
+                assert pb['x'] + pb['width'] <= fb0['x'] or fb0['x'] + fb0['width'] <= pb['x'] or pb['y'] + pb['height'] <= fb0['y'] or fb0['y'] + fb0['height'] <= pb['y'], ('FAB überlappt Footer', fb0, pb)
 
             # Schnell erfassen: FAB öffnet ein kleines Fenster (Modal), Standard Privat ausserhalb eines Projekts
             page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
@@ -128,6 +134,14 @@ def main():
             assert page.locator('.overlay >> nth=1 >> .md a[href^="javascript"]').count() == 0
             page.keyboard.press('Escape'); page.wait_for_timeout(100)
             assert page.locator('.overlay').count() == 1  # nur das oberste Fenster schliesst
+            # Detailkarte: Wiederholung, Priorität und Tags sind eingeklappt, Fotos und Dokumente bleiben sichtbar
+            assert not page.locator('.modal input[aria-label="Neuer Tag"]').is_visible()
+            assert not page.locator('.modal select[aria-label="Wiederholung"]').is_visible()
+            assert page.locator('.modal h3:has-text("Fotos und Dokumente")').is_visible()
+            assert page.locator('.modal .toggle').get_attribute('aria-expanded') == 'false'
+            page.click('.modal .toggle')
+            assert page.locator('.modal .toggle').get_attribute('aria-expanded') == 'true'
+            assert page.locator('.modal input[aria-label="Neuer Tag"]').is_visible()
             # Tags im Editor: hinzufügen mit Haken, entfernen mit X
             page.fill('.modal input[aria-label="Neuer Tag"]', '#Frontend'); page.click('.modal .ok-btn')
             assert page.locator('.modal .chip.tag:has-text("#frontend")').count() == 1
@@ -153,16 +167,26 @@ def main():
             # Wiederholung: wöchentliches Todo mit Fälligkeit bleibt beim Erledigen offen, Fälligkeit rückt 7 Tage vor
             page.locator('.item:has-text("Drittes Todo") .title').click(); page.wait_for_selector('.modal')
             page.fill('.modal input[type=date]', '2026-12-10')
+            page.click('.modal .toggle')
             page.select_option('.modal select[aria-label="Wiederholung"]', 'weekly')
             page.click('.modal .btn-done'); page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             rec = [r for r in tables['items'].values() if r['title'] == 'Drittes Todo'][0]
             assert rec['done'] is False and rec['recur'] == 'weekly' and rec['due_at'].startswith('2026-12-17'), rec
+            # Enter im Titel speichert und schliesst
+            page.locator('.item:has-text("Drittes Todo") .title').click(); page.wait_for_selector('.modal textarea.title-input')
+            page.fill('.modal textarea.title-input', 'Drittes Todo B'); page.press('.modal textarea.title-input', 'Enter'); page.wait_for_timeout(300)
+            assert page.locator('.overlay').count() == 0, 'Enter im Titel muss das Fenster schliessen'
+            assert [r for r in tables['items'].values() if r['title'] == 'Drittes Todo B'], 'Enter im Titel muss speichern'
+            page.locator('.item:has-text("Drittes Todo B") .title').click(); page.wait_for_selector('.modal textarea.title-input')
+            page.fill('.modal textarea.title-input', 'Drittes Todo'); page.press('.modal textarea.title-input', 'Enter'); page.wait_for_timeout(300)
+            assert page.locator('.overlay').count() == 0 and [r for r in tables['items'].values() if r['title'] == 'Drittes Todo']
             # Gruppen innerhalb des Projekts: anlegen, Eintrag zuordnen, filtern, umbenennen, löschen (Eintrag wird wieder allgemein)
             assert page.locator('.chip:has-text("Allgemein")').count() == 0  # noch keine Gruppe -> nur "+ Gruppe"
             page.click('button[title="Neue Gruppe anlegen"]'); page.wait_for_selector('.modal')
             page.fill('.modal input', 'Frontend'); page.click('.modal button:has-text("Anlegen")'); page.wait_for_timeout(200)
             assert page.locator('.chip:has-text("Allgemein")').count() == 1
             page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal')
+            assert 'Dringend' in page.locator('.modal .toggle').inner_text(), 'Kurzfassung der eingeklappten Einstellungen'
             page.select_option('.modal select[aria-label="Gruppe"]', label='Frontend')
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['group_id'], 'group_id nicht gespeichert'
@@ -199,7 +223,12 @@ def main():
             # Projekte: nicht verschiebbar by default, erst im Sortiermodus (Stift-Icon-Button)
             page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.item:has-text("Alpha")')
             assert page.locator('.handle').count() == 0
+            assert page.locator('select[aria-label="Sortieren nach"]').input_value() == 'open'  # Standard: meiste offene zuoberst
+            assert page.locator('select[aria-label="Sortieren nach"] option').all_inner_texts()[:3] == ['Anzahl offen', 'Alphabetisch', 'Projekt-Art (Symbol)']
+            page.select_option('select[aria-label="Sortieren nach"]', 'icon'); page.wait_for_selector('.item:has-text("Alpha")')
+            assert page.evaluate("localStorage.getItem('ph:sort:projects')") == 'icon'
             page.click('button[title="Sortieren"]'); page.wait_for_timeout(100)
+            assert page.locator('select[aria-label="Sortieren nach"]').input_value() == 'manual'  # Ziehen braucht die manuelle Reihenfolge
             assert page.locator('.handle').count() == 1
             page.click('button[title="Sortieren beenden"]'); page.wait_for_timeout(100)
             assert page.locator('.handle').count() == 0
@@ -216,8 +245,35 @@ def main():
             page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('button[title="Projekt-Einstellungen"]')
             page.click('.icon-picker button:has-text("Zuhause")'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('.picon[data-icon="home"]')
             assert [r for r in tables['projects'].values()][0]['icon'] == 'home'
+            # Aktueller Stand: speichern sperrt das Feld und hält das Datum fest, Bearbeiten öffnet es wieder
+            card = page.locator('.card:has(h3:has-text("Aktueller Stand"))')
+            assert 'Noch kein Stand' in card.inner_text()
+            card.locator('button:has-text("Bearbeiten")').click()
+            note = page.locator('textarea[aria-label="Aktueller Stand"]')
+            note.fill('Backend fertig\nNächster Schritt: Tests'); page.wait_for_timeout(100)
+            page.click('.card:has(textarea[aria-label="Aktueller Stand"]) button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert page.locator('textarea[aria-label="Aktueller Stand"]').count() == 0
+            today = datetime.date.today().strftime('%d.%m.%Y')
+            assert 'Backend fertig' in card.inner_text() and f'Gespeichert am {today}' in card.inner_text(), card.inner_text()
+            proj = [r for r in tables['projects'].values()][0]
+            assert proj['progress_note'] == 'Backend fertig\nNächster Schritt: Tests' and proj['progress_note_at'], proj
+            card.locator('button:has-text("Bearbeiten")').click()
+            assert page.locator('textarea[aria-label="Aktueller Stand"]').input_value().startswith('Backend fertig')
+            page.fill('textarea[aria-label="Aktueller Stand"]', 'verworfen'); page.click('.card button:has-text("Abbrechen")'); page.wait_for_timeout(100)
+            assert 'Backend fertig' in card.inner_text() and 'verworfen' not in card.inner_text()
+            page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.note-line')
+            assert today in page.locator('.note-line').inner_text() and 'Backend fertig' in page.locator('.note-line').inner_text()
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            assert page.locator('select[aria-label="Sortieren nach"]').input_value() == 'project'  # Standard
+            assert page.locator('select[aria-label="Sortieren nach"] option').all_inner_texts()[:3] == ['Projekt', 'Alphabetisch', 'Erstellungsdatum']
+            n_before = page.locator('.dropzone .item').count()
+            for mode in ['alpha', 'created', 'project']:
+                page.select_option('select[aria-label="Sortieren nach"]', mode); page.wait_for_timeout(100)
+                assert page.locator('.dropzone .item').count() == n_before, mode
+            page.select_option('select[aria-label="Sortieren nach"]', 'alpha'); page.wait_for_timeout(100)
+            assert page.evaluate("localStorage.getItem('ph:sort:overview')") == 'alpha'
+            page.select_option('select[aria-label="Sortieren nach"]', 'project')
             assert page.locator('h2:has-text("Heute")').count() == 1
             # Abhaken: Zeile bleibt kurz stehen und verschwindet dann ohne weiteren Klick
             row = page.locator('.item:has-text("Viertes Todo")')
