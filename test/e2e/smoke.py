@@ -61,13 +61,11 @@ def main():
             assert page.locator('button[title="Neues Projekt"]').count() == 0
             assert 'Version' in page.locator('.footer').inner_text()
             assert page.locator('.quick').count() == 0
-            # FAB (web): rechts am Inhaltsrand, überdeckt keinen Footer-Text (Version, Sync-Stand, Link)
-            fb0 = page.locator('.fab').bounding_box()
-            assert fb0['x'] > 600, fb0
-            for part in page.locator('.footer > *').all():
-                pb = part.bounding_box()
-                assert pb['x'] + pb['width'] <= fb0['x'] or fb0['x'] + fb0['width'] <= pb['x'] or pb['y'] + pb['height'] <= fb0['y'] or fb0['y'] + fb0['height'] <= pb['y'], ('FAB überlappt Footer', fb0, pb)
-
+            # FAB (web): zentriert, leicht rechteckig mit runden Ecken, direkt über der Trennlinie des Footers
+            fb0 = page.locator('.fab').bounding_box(); ft = page.locator('.footer').bounding_box()
+            assert abs((fb0['x'] + fb0['width'] / 2) - 600) <= 2, fb0
+            assert fb0['width'] > fb0['height'] and page.locator('.fab').evaluate('el => parseFloat(getComputedStyle(el).borderRadius)') < fb0['height'] / 2, fb0
+            assert fb0['y'] + fb0['height'] <= ft['y'] and ft['y'] - (fb0['y'] + fb0['height']) < 60, ('FAB nicht direkt über dem Footer', fb0, ft)
             # Schnell erfassen: FAB öffnet ein kleines Fenster (Modal), Standard Privat ausserhalb eines Projekts
             page.click('.fab'); page.wait_for_selector('.modal.sm textarea')
             assert page.locator('.modal.sm select[aria-label="Zuordnung"]').input_value() == ''
@@ -134,6 +132,8 @@ def main():
             assert page.locator('.overlay >> nth=1 >> .md a[href^="javascript"]').count() == 0
             page.keyboard.press('Escape'); page.wait_for_timeout(100)
             assert page.locator('.overlay').count() == 1  # nur das oberste Fenster schliesst
+            tx = page.locator('.modal textarea[aria-label="Text"]')
+            assert tx.get_attribute('rows') == '3' and tx.evaluate("el => getComputedStyle(el).resize") == 'vertical'
             # Detailkarte: Wiederholung, Priorität und Tags sind eingeklappt, Fotos und Dokumente bleiben sichtbar
             assert not page.locator('.modal input[aria-label="Neuer Tag"]').is_visible()
             assert not page.locator('.modal select[aria-label="Wiederholung"]').is_visible()
@@ -292,6 +292,7 @@ def main():
             assert nav_box['y'] > 600
             fab_box = page.locator('.fab').bounding_box()
             assert fab_box['y'] + fab_box['height'] <= nav_box['y'] + 1, 'FAB überlappt die mobile Navigation'
+            assert fab_box['width'] > fab_box['height'], 'FAB mobil ebenfalls rechteckig'
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Horizontales Scrollen auf Mobil'
             page.screenshot(path='/tmp/ph-mobile.png')
             page.set_viewport_size({'width': 1200, 'height': 900}); page.click('.nav a[data-href="#/overview"]'); page.screenshot(path='/tmp/ph-desktop.png')
