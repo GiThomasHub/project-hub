@@ -234,14 +234,22 @@ def main():
             assert page.locator('.handle').count() == 1
             page.click('button[title="Sortieren beenden"]'); page.wait_for_timeout(100)
             assert page.locator('.handle').count() == 0
-            # Planer: 3 Tage, Mehr/Weniger, Drop setzt das Datum
+            # Planung: Tage untereinander (scrollbar), keine Todo-Liste, kein Drag and Drop
             page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
-            assert page.locator('.daycol').count() == 3
-            page.click('button:has-text("Mehr Tage anzeigen")'); assert page.locator('.daycol').count() == 7
-            page.click('button:has-text("Weniger anzeigen")'); assert page.locator('.daycol').count() == 3
-            src = page.locator('.dropzone[data-zone="nodate"] .item:has-text("Erstes Todo") .handle'); dst = page.locator('.daycol.today')
-            sb, db = src.bounding_box(), dst.bounding_box()
-            page.mouse.move(sb['x'] + 5, sb['y'] + 5); page.mouse.down(); page.mouse.move(db['x'] + 30, db['y'] + 40, steps=8); page.mouse.up(); page.wait_for_timeout(300)
+            assert page.locator('.daycol').count() == 7
+            assert page.locator('.handle').count() == 0 and page.locator('[data-zone]').count() == 0
+            assert page.locator('h3:has-text("Ohne Datum")').count() == 0
+            cols = [c.bounding_box() for c in page.locator('.daycol').all()]
+            assert all(abs(c['x'] - cols[0]['x']) < 1 and abs(c['width'] - cols[0]['width']) < 1 for c in cols), 'Tage müssen untereinander stehen'
+            assert all(cols[i]['y'] < cols[i + 1]['y'] for i in range(len(cols) - 1))
+            page.click('button:has-text("Mehr Tage anzeigen")'); assert page.locator('.daycol').count() == 14
+            page.click('button:has-text("Weniger anzeigen")'); assert page.locator('.daycol').count() == 7
+            # Zuteilung zu einem Tag nur über die Detailkarte (Fällig am)
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal textarea.title-input')
+            page.click('.modal .toggle'); page.fill('.modal input[type=date]', datetime.date.today().isoformat())
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
             assert page.locator('.daycol.today .item:has-text("Erstes Todo")').count() == 1
             # Projekt-Symbol ändern
             page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('button[title="Projekt-Einstellungen"]')
@@ -267,15 +275,24 @@ def main():
             assert today in page.locator('.note-line').inner_text() and 'Backend fertig' in page.locator('.note-line').inner_text()
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
-            assert page.locator('select[aria-label="Sortieren nach"]').input_value() == 'project'  # Standard
-            assert page.locator('select[aria-label="Sortieren nach"] option').all_inner_texts()[:3] == ['Projekt', 'Alphabetisch', 'Erstellungsdatum']
+            # Sortierung: je Tabelle rechtsbündig über der Tabelle auf Höhe der Überschrift (nicht mehr im Kopf)
+            assert page.locator('h1 ~ .row select[aria-label^="Sortieren nach"]').count() == 0
+            sel = page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]')
+            assert sel.input_value() == 'project'  # Standard
+            assert sel.locator('option').all_inner_texts() == ['Projekt', 'Alphabetisch', 'Erstellungsdatum', 'Manuell']
+            assert page.locator('select[aria-label="Sortieren nach (Heute)"] option').all_inner_texts()[-1] == 'Fälligkeit'
+            head = page.locator('.section-head:has(h2:has-text("Ohne Datum"))'); hb = head.bounding_box(); h2b = head.locator('h2').bounding_box(); sb2 = sel.bounding_box()
+            cardb = head.locator('xpath=following-sibling::div[1]').bounding_box()
+            assert sb2['x'] > h2b['x'] + h2b['width'] and abs((sb2['x'] + sb2['width']) - (hb['x'] + hb['width'])) < 2, 'rechtsbündig'
+            assert sb2['y'] + sb2['height'] <= cardb['y'] + 1 and abs((sb2['y'] + sb2['height'] / 2) - (h2b['y'] + h2b['height'] / 2)) < 20, 'oberhalb der Tabelle, auf Höhe der Überschrift'
             n_before = page.locator('.dropzone .item').count()
             for mode in ['alpha', 'created', 'project']:
-                page.select_option('select[aria-label="Sortieren nach"]', mode); page.wait_for_timeout(100)
+                sel.select_option(mode); page.wait_for_timeout(100)
                 assert page.locator('.dropzone .item').count() == n_before, mode
-            page.select_option('select[aria-label="Sortieren nach"]', 'alpha'); page.wait_for_timeout(100)
-            assert page.evaluate("localStorage.getItem('ph:sort:overview')") == 'alpha'
-            page.select_option('select[aria-label="Sortieren nach"]', 'project')
+            sel.select_option('alpha'); page.wait_for_timeout(100)
+            assert page.evaluate("localStorage.getItem('ph:sort:overview:none')") == 'alpha'
+            assert page.locator('select[aria-label="Sortieren nach (Heute)"]').input_value() == 'project'  # je Tabelle eigene Wahl
+            page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]').select_option('project')
             assert page.locator('h2:has-text("Heute")').count() == 1
             # Abhaken: Zeile bleibt kurz stehen und verschwindet dann ohne weiteren Klick
             row = page.locator('.item:has-text("Viertes Todo")')

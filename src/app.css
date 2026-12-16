@@ -29,6 +29,9 @@ input:not([type=checkbox]):not([type=radio]), select, textarea {
 }
 textarea { resize: vertical; min-height: 90px; }
 select.compact { width: auto; max-width: 100%; }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 1.2rem 0 .5rem; }
+.section-head h2 { margin: 0; }
+.section-head select { min-height: 32px; padding-top: 4px; padding-bottom: 4px; } /* Schrift bleibt 16px (iOS-Zoom) */
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 a { color: var(--accent); }
@@ -72,7 +75,6 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
   .wrap { padding: 0 8px 70px; }
   .fab { width: 64px; height: 46px; }
   .fab svg { width: 24px; height: 24px; }
-  .planner { grid-template-columns: 1fr; }
 }
 
 /* Karten und Listen */
@@ -108,7 +110,7 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .empty { color: var(--muted); padding: 14px 6px; }
 
 /* Planer */
-.planner { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.planner { display: flex; flex-direction: column; gap: 12px; } /* Tage untereinander, Seite scrollt */
 .daycol { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; min-height: 96px; }
 .daycol.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .daycol h3 { margin: 0 0 6px; font-size: .95rem; display: flex; justify-content: space-between; gap: 8px; }

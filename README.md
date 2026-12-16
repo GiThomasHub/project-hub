@@ -10,7 +10,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - Sortierung in Übersicht und Projekten; je Projekt eine persönliche Notiz «Aktueller Stand» mit Speicherdatum
 - Fotos und Dokumente als Anhänge
 - Übersichten über alle Projekte, private Einträge ohne Projekt
-- Planung per Drag and Drop
+- Planung: Tage untereinander; Todos werden in der Detailkarte («Fällig am») einem Tag zugeteilt
 - «Per E-Mail senden»: Text kopieren und Mailprogramm öffnen (kein E-Mail-Eingang)
 - GitHub: Repo-Übersicht, `todo.md` per Draft-PR ins Projekt-Repo (nie direkt auf main)
 - LLM-Buttons (Challenge me, Zusätzliche Inputs, Strukturieren) mit eigenem Claude-API-Key

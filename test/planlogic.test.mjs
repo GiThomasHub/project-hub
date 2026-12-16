@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDays, groupPlan, dueForDrop, sortDay } from '../src/js/planlogic.js';
+import { buildDays, groupPlan, sortDay } from '../src/js/planlogic.js';
 import { dayKey } from '../src/js/util.js';
 
 const NOW = new Date(2026, 11, 7, 10, 0); // Mo 07.12.2026
@@ -27,14 +27,6 @@ test('Gruppierung: Tage, überfällig, ohne Datum; Erledigtes und Notizen fehlen
   assert.deepEqual(g.byDay['2026-12-07'].map((i) => i.id), ['g']);
   assert.deepEqual(g.overdue.map((i) => i.id), ['c']);
   assert.deepEqual(g.nodate.map((i) => i.id), ['d']);
-});
-
-test('Verschieben auf einen Tag setzt das Datum und behält die Uhrzeit', () => {
-  const r1 = dueForDrop({ due_at: iso(8, 17, 30), due_has_time: true }, '2026-12-12');
-  assert.equal(dayKey(new Date(r1.due_at)), '2026-12-12');
-  assert.equal(new Date(r1.due_at).getHours(), 17); assert.equal(r1.due_has_time, true);
-  const r2 = dueForDrop({ due_at: null, due_has_time: false }, '2026-12-12');
-  assert.equal(dayKey(new Date(r2.due_at)), '2026-12-12'); assert.equal(r2.due_has_time, false);
 });
 
 test('sortDay ist stabil bei leerer Liste', () => { assert.deepEqual(sortDay([]), []); });
