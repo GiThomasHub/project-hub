@@ -137,9 +137,10 @@ def main():
             # Detailkarte: Wiederholung, Priorität und Tags sind eingeklappt, Fotos und Dokumente bleiben sichtbar
             assert not page.locator('.modal input[aria-label="Neuer Tag"]').is_visible()
             assert not page.locator('.modal select[aria-label="Wiederholung"]').is_visible()
-            assert page.locator('.modal h3:has-text("Fotos und Dokumente")').is_visible()
+            assert not page.locator('.modal h3:has-text("Fotos und Dokumente")').is_visible()
             assert page.locator('.modal .toggle').get_attribute('aria-expanded') == 'false'
             page.click('.modal .toggle')
+            assert page.locator('.modal h3:has-text("Fotos und Dokumente")').is_visible()
             assert page.locator('.modal .toggle').get_attribute('aria-expanded') == 'true'
             assert page.locator('.modal input[aria-label="Neuer Tag"]').is_visible()
             # Tags im Editor: hinzufügen mit Haken, entfernen mit X
@@ -166,8 +167,9 @@ def main():
             assert row['done'] is True and row['done_note'] == 'erledigt am Montag', row
             # Wiederholung: wöchentliches Todo mit Fälligkeit bleibt beim Erledigen offen, Fälligkeit rückt 7 Tage vor
             page.locator('.item:has-text("Drittes Todo") .title').click(); page.wait_for_selector('.modal')
-            page.fill('.modal input[type=date]', '2026-12-10')
+            assert not page.locator('.modal input[type=date]').is_visible()  # Fällig am liegt im eingeklappten Bereich
             page.click('.modal .toggle')
+            page.fill('.modal input[type=date]', '2026-12-10')
             page.select_option('.modal select[aria-label="Wiederholung"]', 'weekly')
             page.click('.modal .btn-done'); page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             rec = [r for r in tables['items'].values() if r['title'] == 'Drittes Todo'][0]

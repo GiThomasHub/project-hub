@@ -170,7 +170,7 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 .toggle[aria-expanded="true"] .ico svg { transform: rotate(180deg); }
 .more-fields { display: flex; flex-direction: column; gap: 12px; }
 .more-fields[hidden] { display: none; }
-.more-fields > .field { margin: 0; }
+.more-fields > .field, .more-fields > .card { margin: 0; }
 
 .chip.tag { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .chip .x { border: 0; background: transparent; min-height: 0; padding: 0 5px; border-radius: 50%; color: var(--muted); line-height: 1.4; }
