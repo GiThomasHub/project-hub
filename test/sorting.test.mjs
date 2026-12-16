@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortItems, sortProjects, byDue, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
+import { sortItems, sortProjects, byDue, itemSortOptions, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
 import { formatDate } from '../src/js/util.js';
 
 const projects = [
@@ -66,4 +66,17 @@ test('Unbekanntes Symbol zählt als Ordner', () => {
 test('formatDate: TT.MM.JJJJ, ungültig = leer', () => {
   assert.equal(formatDate(new Date(2026, 11, 5, 12).toISOString()), '05.12.2026');
   assert.equal(formatDate('kaputt'), '');
+});
+
+test('Sortieroptionen je Tabelle: gleiche Basis, vierte Option je nach Tabelle', () => {
+  const keys = (t) => itemSortOptions(t).map(([k]) => k);
+  assert.deepEqual(keys('today'), ['project', 'alpha', 'created', 'due']);
+  assert.deepEqual(keys('none'), ['project', 'alpha', 'created', 'manual']);
+  assert.deepEqual(keys('notes'), ['project', 'alpha', 'created', 'updated']);
+});
+
+test('Sortierung nach Fälligkeit und zuletzt geändert', () => {
+  const l = [{ id: 'a', due_at: '2026-12-03', updated_at: '2026-12-01', sort_key: 'a' }, { id: 'b', due_at: '2026-12-01', updated_at: '2026-12-09', sort_key: 'b' }];
+  assert.deepEqual(ids(sortItems(l, 'due', byId)), ['b', 'a']);
+  assert.deepEqual(ids(sortItems(l, 'updated', byId)), ['b', 'a']);
 });

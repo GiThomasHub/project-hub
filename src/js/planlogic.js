@@ -1,4 +1,4 @@
-// Reine Logik der Planung (testbar): Tage, Zuordnung, neues Fälligkeitsdatum beim Verschieben.
+// Reine Logik der Planung (testbar): Tage und Zuordnung der Todos zu Tagen.
 import { addDays, startOfDay, dayKey, sortByKey } from './util.js';
 
 export function buildDays(now, start, count) {
@@ -28,16 +28,4 @@ export function groupPlan(todos, now, days) {
   for (const k of Object.keys(byDay)) byDay[k] = sortDay(byDay[k]);
   overdue.sort((a, b) => (a.due_at < b.due_at ? -1 : 1));
   return { byDay, overdue, nodate: nodate.sort(sortByKey) };
-}
-
-// Beim Ziehen auf einen Tag: Datum setzen, Uhrzeit des Eintrags bleibt erhalten
-export function dueForDrop(item, dayKeyStr) {
-  const [y, m, d] = dayKeyStr.split('-').map(Number);
-  const base = new Date(y, m - 1, d, 0, 0, 0, 0);
-  if (item.due_has_time && item.due_at) {
-    const old = new Date(item.due_at);
-    base.setHours(old.getHours(), old.getMinutes(), 0, 0);
-    return { due_at: base.toISOString(), due_has_time: true };
-  }
-  return { due_at: base.toISOString(), due_has_time: false };
 }
