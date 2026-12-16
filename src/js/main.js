@@ -112,8 +112,9 @@ function startApp() {
   mount(root, h('div', { class: 'wrap' },
     h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/overview', title: 'Zur Startseite' }, iconEl('checkCircle'), h('span', null, 'Project-Hub')), nav),
     main,
-    h('footer', { class: 'footer' }, syncLabel, versionEl, h('a', { href: 'https://github.com/GiThomasHub/project-hub', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub')),
-    fab));
+    // Leiste direkt über der Trennlinie des Footers; bleibt bei langen Seiten (sticky) am unteren Rand sichtbar.
+    h('div', { class: 'fab-bar' }, fab),
+    h('footer', { class: 'footer' }, syncLabel, versionEl, h('a', { href: 'https://github.com/GiThomasHub/project-hub', target: '_blank', rel: 'noopener noreferrer' }, 'GitHub'))));
 
   // Version und letztes Update (version.json wird beim Deployment geschrieben)
   fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {

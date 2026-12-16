@@ -107,7 +107,7 @@ export function openItemEditor(ctx, id) {
     const title = h('textarea', { class: 'title-input', rows: 1, maxlength: 500, 'aria-label': 'Titel', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) save(); } } });
     title.value = it.title;
     const fitTitle = autoGrow(title);
-    const text = h('textarea', { rows: 8, 'aria-label': 'Text', maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
+    const text = h('textarea', { rows: 3, 'aria-label': 'Text', maxlength: 100000, placeholder: 'Freitext oder Stichpunkte (Markdown: - Punkt, **fett**, [Link](https://…))' }, it.body);
     text.value = it.body;
     const showPreview = () => modal('Vorschau', (b) => b.append(text.value.trim() ? mdBox(text.value) : h('p', { class: 'muted' }, 'Kein Text.')));
     const kind = h('select', null, h('option', { value: 'todo' }, 'Todo'), h('option', { value: 'note' }, 'Notiz'));

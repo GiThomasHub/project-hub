@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      const res = await fetch(req, { cache: 'no-cache' }); // revalidieren: neuer Code sofort, ohne Neuladen-Tricks
       if (res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); }
       return res;
     } catch {
