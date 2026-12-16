@@ -149,18 +149,25 @@ export function openItemEditor(ctx, id) {
     const todoOnly = h('div', null,
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', time)),
         h('div', { class: 'grow' }, field('Geschätzt', est))));
-    // Einklappbar (standardmässig zu): Wiederholung, Priorität, Tags. Die Kurzfassung zeigt, was darin gesetzt ist.
+    // Einklappbar (standardmässig zu): Fällig am/Uhrzeit/Geschätzt, Wiederholung, Priorität, Tags, Fotos und Dokumente.
+    // Die Kurzfassung neben dem Pfeil zeigt, was darin gesetzt ist.
     const recurField = field('Wiederholung', recur);
     const moreBox = h('div', { class: 'more-fields', id: 'item-more', hidden: true },
-      recurField, field('Priorität', prio), h('div', { class: 'field' }, h('span', null, 'Tags'), te.el));
+      todoOnly, recurField, field('Priorität', prio), h('div', { class: 'field' }, h('span', null, 'Tags'), te.el),
+      attachmentsBlock(ctx, { item_id: it.id }));
     const moreSummary = h('span', { class: 'muted small' });
     const moreBtn = h('button', { type: 'button', class: 'toggle', 'aria-expanded': 'false', 'aria-controls': 'item-more', onclick: () => setMore(moreBox.hidden) },
       iconEl('chevron'), h('span', null, 'Weitere Einstellungen'), moreSummary);
     const summarize = () => {
       const parts = [];
+      const { due_at, due_has_time } = fromLocalInputs(date.value, time.value);
+      if (kind.value === 'todo' && due_at) parts.push(formatDue(due_at, due_has_time));
+      if (kind.value === 'todo' && est.value) parts.push(`~${est.value} Min.`);
       if (+prio.value) parts.push(prio.options[prio.selectedIndex].textContent);
       if (kind.value === 'todo' && recur.value !== 'none') parts.push(recur.options[recur.selectedIndex].textContent);
       if (te.count()) parts.push(`${te.count()} ${te.count() === 1 ? 'Tag' : 'Tags'}`);
+      const files = app.attachmentsOf(it.id).length;
+      if (files) parts.push(`${files} ${files === 1 ? 'Anhang' : 'Anhänge'}`);
       return parts.length ? ` ${parts.join(' · ')}` : '';
     };
     function setMore(open) {
@@ -195,9 +202,7 @@ export function openItemEditor(ctx, id) {
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
       groupField,
       field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau')),
-      todoOnly,
       moreBtn, moreBox,
-      attachmentsBlock(ctx, { item_id: it.id }),
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
