@@ -32,6 +32,9 @@ export function createState({ sync, store, api }) {
   }
 
   const projectById = (id) => S.projects.find((p) => p.id === id);
+  // Einträge für Übersicht und Planung: ohne die Todos/Notizen geheimer Projekte (die erscheinen nur im Projekt selbst)
+  const secretIds = () => new Set(S.projects.filter((p) => p.is_secret).map((p) => p.id));
+  const visibleItems = () => { const secret = secretIds(); return S.items.filter((i) => !i.project_id || !secret.has(i.project_id)); };
   const itemsOf = (projectId, kind) => S.items.filter((i) => i.project_id === projectId && (!kind || i.kind === kind)).sort(sortByKey);
   const groupsOf = (projectId) => S.groups.filter((g) => g.project_id === projectId).sort(sortByKey);
   const groupById = (id) => S.groups.find((g) => g.id === id);
@@ -49,7 +52,7 @@ export function createState({ sync, store, api }) {
   const actions = {
     async createProject(fields) {
       const id = uuid();
-      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', icon: 'folder', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
+      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', icon: 'folder', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, show_links: true, show_progress: true, is_secret: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
     },
     updateProject: (id, patch) => sync.mutate('projects', { id, ...patch }),
     async deleteProject(id) {
@@ -146,5 +149,5 @@ export function createState({ sync, store, api }) {
     },
   };
 
-  return { S, sub, notify, reload, actions, projectById, itemsOf, groupsOf, groupById, attachmentsOf, projectAttachments };
+  return { S, sub, notify, reload, actions, projectById, itemsOf, visibleItems, groupsOf, groupById, attachmentsOf, projectAttachments };
 }

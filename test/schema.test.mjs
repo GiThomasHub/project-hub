@@ -7,7 +7,7 @@ test('Migrationen: Spalten aus create table und add column werden erkannt', () =
   for (const c of ['id', 'group_id', 'recur', 'done_note']) assert.ok(s.items.includes(c), c);
   assert.ok(s.github_repos.includes('hidden'));
   assert.ok(s.projects.includes('icon'));
-  for (const c of ['progress_note', 'progress_note_at']) assert.ok(s.projects.includes(c), c);
+  for (const c of ['progress_note', 'progress_note_at', 'show_links', 'show_progress', 'is_secret']) assert.ok(s.projects.includes(c), c);
   assert.ok(s.project_groups.includes('project_id'));
   assert.ok(!s.items.includes('check'));
 });
