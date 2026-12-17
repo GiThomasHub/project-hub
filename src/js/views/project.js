@@ -55,7 +55,7 @@ export function renderProject(root, ctx, id) {
   }
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
-    p.description && h('div', { class: 'card' }, mdBox(p.description)), linksCard(ctx, p), progressCard(ctx, p, f),
+    p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f),
     h('div', { class: 'tabs' }, tabBtn('todos', `Checkliste (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
@@ -179,15 +179,22 @@ function projectSettings(ctx, p) {
     const color = h('select', null, [...Array(COLOR_COUNT)].map((_, i) => h('option', { value: i }, `Farbe ${i + 1}`))); color.value = String(p.color);
     const symbol = iconPicker(p.icon);
     const optout = h('input', { type: 'checkbox', checked: p.llm_optout || null });
+    const showLinks = h('input', { type: 'checkbox', checked: p.show_links !== false || null });
+    const showProgress = h('input', { type: 'checkbox', checked: p.show_progress !== false || null });
+    const secret = h('input', { type: 'checkbox', checked: p.is_secret || null });
     body.append(field('Name', name), field('Beschreibung', desc), field('GitHub-Repo', repo), field('PC-Ordner (nur Text)', folder),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Status', status)), h('div', { class: 'grow' }, field('Farbe', color))),
       symbol.el,
       h('label', { class: 'row' }, optout, 'KI für dieses Projekt sperren (nichts wird an Anthropic gesendet)'),
+      h('h3', null, 'Anzeige'),
+      h('label', { class: 'row' }, showLinks, 'Links, Repo und Ordner anzeigen'),
+      h('label', { class: 'row' }, showProgress, 'Aktueller Stand anzeigen'),
+      h('label', { class: 'row' }, secret, 'Geheimes Projekt: Todos und Notizen nur hier im Projekt zeigen, nicht in Übersicht und Planung'),
       h('div', { class: 'row between' }, h('button', { class: 'danger', onclick: async () => { if (await confirmDialog('Projekt samt allen Einträgen löschen?')) { await app.actions.deleteProject(p.id); close(); location.hash = '#/projects'; } } }, 'Projekt löschen'),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: async () => {
           if (!name.value.trim()) return toast('Name fehlt', 'error');
           if (repo.value.trim() && !isRepoName(repo.value.trim())) return toast('Repo-Format: owner/name', 'error');
-          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, icon: symbol.get(), llm_optout: optout.checked });
+          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, icon: symbol.get(), llm_optout: optout.checked, show_links: showLinks.checked, show_progress: showProgress.checked, is_secret: secret.checked });
           await app.reload(); close();
         } }, 'Speichern'))));
   });

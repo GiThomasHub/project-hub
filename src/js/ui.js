@@ -69,6 +69,14 @@ export const COLOR_COUNT = 12;
 export const colorClass = (i) => `c${((i % COLOR_COUNT) + COLOR_COUNT) % COLOR_COUNT}`;
 
 // Projekt-Symbol in der Projektfarbe
+// Sortier-Auswahl: kleine Pille mit Auf/Ab-Symbol, absichtlich anders als der Projekt-/Bereichs-Selektor.
+export function sortControl({ label, options, value, onChange }) {
+  const sel = h('select', { 'aria-label': label, title: 'Sortieren nach', onchange: (e) => onChange(e.target.value) },
+    options.map(([v, l]) => h('option', { value: v }, l)));
+  sel.value = value;
+  return h('label', { class: 'sortctl' }, iconEl('sort', { size: 16 }), sel);
+}
+
 export function projectIcon(project, opts) {
   const key = projectIconKey(project.icon);
   const el = iconEl(key, opts);

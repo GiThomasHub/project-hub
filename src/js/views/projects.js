@@ -1,4 +1,4 @@
-import { h, mount, modal, field, toast, projectIcon, iconPicker } from '../ui.js';
+import { h, mount, modal, field, toast, projectIcon, iconPicker, sortControl } from '../ui.js';
 import { iconEl } from '../icons.js';
 import { dueBucket, getPref, setPref, formatDate } from '../util.js';
 import { PROJECT_SORTS, PROJECT_SORT_KEYS, sortProjects } from '../sorting.js';
@@ -10,32 +10,34 @@ export function renderProjects(root, ctx) {
   const f = ctx.filters.projects ||= { sortMode: false, sort: getPref('sort:projects', PROJECT_SORT_KEYS, 'open') };
   const active = app.S.projects.filter((p) => p.status !== 'archived');
   const openTodos = new Map(active.map((p) => [p.id, app.itemsOf(p.id, 'todo').filter((t) => !t.done)]));
-  const sortSel = h('select', { class: 'compact', 'aria-label': 'Sortieren nach', title: 'Sortieren nach', onchange: (e) => {
-    f.sort = e.target.value; setPref('sort:projects', f.sort);
-    if (f.sort !== 'manual') f.sortMode = false;
+  const sortSel = sortControl({ label: 'Sortieren nach', options: PROJECT_SORTS, value: f.sort, onChange: (v) => {
+    f.sort = v; setPref('sort:projects', v);
+    if (v !== 'manual') f.sortMode = false;
     ctx.rerender();
-  } }, PROJECT_SORTS.map(([v, label]) => h('option', { value: v }, label)));
-  sortSel.value = f.sort;
+  } });
   const rows = sortProjects(active, f.sort, (p) => openTodos.get(p.id).length).map((p) => {
     const todos = openTodos.get(p.id);
     const over = todos.filter((t) => dueBucket(t.due_at) === 'overdue').length;
-    const note = (p.progress_note || '').trim().split('\n').find((l) => l.trim());
+    // Stand nur als Zeile, wenn er angezeigt werden soll (nicht bei ausgeblendetem Stand und nicht bei geheimen Projekten)
+    const note = p.show_progress === false || p.is_secret ? null : (p.progress_note || '').trim().split('\n').find((l) => l.trim());
     return h('li', { class: 'item', dataset: { id: p.id } },
       f.sortMode && h('span', { class: 'handle', title: 'Ziehen zum Sortieren' }, '⠿'),
       projectIcon(p, { size: 20 }),
       h('div', { class: 'grow' },
         h('a', { href: `#/project/${p.id}` }, p.name, ' ',
           h('span', { class: 'muted small' }, `${todos.length} offen`), over ? h('span', { class: 'badge overdue' }, `${over} überfällig`) : null,
-          p.status === 'paused' ? h('span', { class: 'badge' }, 'pausiert') : null),
+          p.status === 'paused' ? h('span', { class: 'badge' }, 'pausiert') : null,
+          p.is_secret ? h('span', { class: 'badge', title: 'Geheim: Todos und Notizen nur im Projekt' }, iconEl('lock', { size: 12 }), ' geheim') : null),
         // Letzter Stand als eine Zeile: Überblick über viele Projekte, ohne jedes zu öffnen
         note && h('div', { class: 'note-line muted small', title: 'Aktueller Stand' }, p.progress_note_at ? `${formatDate(p.progress_note_at)} · ${note}` : note)));
   });
   const archived = app.S.projects.filter((p) => p.status === 'archived');
   mount(root,
-    h('div', { class: 'row between' }, h('h1', null, 'Projekte'),
-      h('div', { class: 'row' }, sortSel,
-        h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Sortieren', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Sortieren', onclick: () => { f.sortMode = !f.sortMode; if (f.sortMode) { f.sort = 'manual'; setPref('sort:projects', f.sort); } ctx.rerender(); } }, iconEl('pencil')),
-        h('button', { class: 'primary', onclick: () => newProjectDialog(ctx) }, '+ Projekt'))),
+    h('div', { class: 'row between' }, h('h1', null, 'Projekte'), h('button', { class: 'primary', onclick: () => newProjectDialog(ctx) }, '+ Projekt')),
+    // Sortierung rechts über der Liste; der Stift (Reihenfolge ziehen) erscheint nur bei «Manuell», links der Auswahl
+    h('div', { class: 'sortbar' },
+      f.sort === 'manual' && h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, iconEl('pencil')),
+      sortSel),
     h('div', { class: 'card dropzone', dataset: { zone: 'projects' } }, rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'Noch keine Projekte.')),
     archived.length ? h('p', { class: 'muted small' }, `${archived.length} archiviert (im Projekt wieder aktivierbar)`) : null);
   if (f.sortMode) {

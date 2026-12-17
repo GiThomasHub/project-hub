@@ -31,7 +31,12 @@ textarea { resize: vertical; min-height: 90px; }
 select.compact { width: auto; max-width: 100%; }
 .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 1.2rem 0 .5rem; }
 .section-head h2 { margin: 0; }
-.section-head select { min-height: 32px; padding-top: 4px; padding-bottom: 4px; } /* Schrift bleibt 16px (iOS-Zoom) */
+/* Sortierung: Pille mit Symbol, muted und ohne Kasten, damit sie nicht wie der Projekt-Selektor aussieht */
+.sortctl { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.sortctl:focus-within, .sortctl:hover { border-color: var(--accent); }
+.sortctl select { width: auto; min-height: 32px; border: 0; background: transparent; color: inherit; padding: 4px 8px 4px 2px; cursor: pointer; } /* Schrift bleibt 16px (iOS-Zoom) */
+.sortbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 8px; }
+.card .row > h3 { margin: 0; } /* sonst unnötiger Abstand oben, z. B. «Aktueller Stand» */
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 a { color: var(--accent); }

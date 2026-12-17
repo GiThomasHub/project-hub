@@ -225,15 +225,30 @@ def main():
             # Projekte: nicht verschiebbar by default, erst im Sortiermodus (Stift-Icon-Button)
             page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.item:has-text("Alpha")')
             assert page.locator('.handle').count() == 0
-            assert page.locator('select[aria-label="Sortieren nach"]').input_value() == 'open'  # Standard: meiste offene zuoberst
-            assert page.locator('select[aria-label="Sortieren nach"] option').all_inner_texts()[:3] == ['Anzahl offen', 'Alphabetisch', 'Projekt-Art (Symbol)']
-            page.select_option('select[aria-label="Sortieren nach"]', 'icon'); page.wait_for_selector('.item:has-text("Alpha")')
+            sel = page.locator('select[aria-label="Sortieren nach"]')
+            assert sel.input_value() == 'open'  # Standard: meiste offene zuoberst
+            assert sel.locator('option').all_inner_texts()[:3] == ['Anzahl offen', 'Alphabetisch', 'Projekt-Art (Symbol)']
+            # Layout: Titel + «+ Projekt» in einer Zeile, Sortierung darunter rechts über der Liste; Stift nur bei «Manuell»
+            h1b = page.locator('h1:has-text("Projekte")').bounding_box(); addb = page.locator('button:has-text("+ Projekt")').bounding_box()
+            sortb = page.locator('.sortctl').bounding_box(); listb = page.locator('.dropzone[data-zone="projects"]').bounding_box()
+            assert abs((h1b['y'] + h1b['height'] / 2) - (addb['y'] + addb['height'] / 2)) < 20, '+ Projekt auf Höhe des Titels'
+            assert sortb['y'] > h1b['y'] + h1b['height'] and sortb['y'] + sortb['height'] <= listb['y'] + 1, 'Sortierung unter dem Titel, über der Liste'
+            assert abs((sortb['x'] + sortb['width']) - (listb['x'] + listb['width'])) < 2, 'rechtsbündig'
+            assert page.locator('.sortctl select').evaluate("el => getComputedStyle(el).borderTopWidth") == '0px'  # sieht anders aus als ein Selektor
+            assert page.locator('button[title="Reihenfolge ändern"]').count() == 0 and page.locator('button[title="Sortieren"]').count() == 0
+            sel.select_option('icon'); page.wait_for_selector('.item:has-text("Alpha")')
             assert page.evaluate("localStorage.getItem('ph:sort:projects')") == 'icon'
-            page.click('button[title="Sortieren"]'); page.wait_for_timeout(100)
-            assert page.locator('select[aria-label="Sortieren nach"]').input_value() == 'manual'  # Ziehen braucht die manuelle Reihenfolge
+            assert page.locator('button[title="Reihenfolge ändern"]').count() == 0
+            sel.select_option('manual'); page.wait_for_timeout(100)
+            pen = page.locator('button[title="Reihenfolge ändern"]'); assert pen.count() == 1
+            assert pen.bounding_box()['x'] + pen.bounding_box()['width'] <= page.locator('.sortctl').bounding_box()['x'] + 1, 'Stift links der Auswahl'
+            assert page.locator('.handle').count() == 0
+            pen.click(); page.wait_for_timeout(100)
             assert page.locator('.handle').count() == 1
             page.click('button[title="Sortieren beenden"]'); page.wait_for_timeout(100)
             assert page.locator('.handle').count() == 0
+            sel.select_option('open'); page.wait_for_timeout(100)
+            assert page.locator('button[title="Reihenfolge ändern"]').count() == 0
             # Planung: Tage untereinander (scrollbar), keine Todo-Liste, kein Drag and Drop
             page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
             assert page.locator('.daycol').count() == 7
@@ -273,6 +288,38 @@ def main():
             assert 'Backend fertig' in card.inner_text() and 'verworfen' not in card.inner_text()
             page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.note-line')
             assert today in page.locator('.note-line').inner_text() and 'Backend fertig' in page.locator('.note-line').inner_text()
+            # Projekt-Anzeige: Links/Repo/Ordner und Stand ausblenden (bleibt gespeichert), geheimes Projekt
+            page.click('.item a:has-text("Alpha")'); page.wait_for_selector('h3:has-text("Aktueller Stand")')
+            cb, hb2 = page.locator('.card:has(h3:has-text("Aktueller Stand"))').bounding_box(), page.locator('h3:has-text("Aktueller Stand")').bounding_box()
+            assert hb2['y'] - cb['y'] < 24, ('Abstand oben im Stand-Feld zu gross', cb, hb2)
+            assert page.locator('input[type=url]').count() == 1
+            page.click('button[title="Projekt-Einstellungen"]')
+            page.locator('.modal label:has-text("Aktueller Stand anzeigen") input').uncheck()
+            page.locator('.modal label:has-text("Links, Repo und Ordner anzeigen") input').uncheck()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('input[type=url]').count() == 0
+            page.reload(); page.wait_for_selector('h1:has-text("Alpha")')
+            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('input[type=url]').count() == 0, 'Einstellung bleibt gespeichert'
+            proj = [r for r in tables['projects'].values()][0]
+            assert proj['show_progress'] is False and proj['show_links'] is False, proj
+            page.click('button[title="Projekt-Einstellungen"]')
+            page.locator('.modal label:has-text("Aktueller Stand anzeigen") input').check()
+            page.locator('.modal label:has-text("Links, Repo und Ordner anzeigen") input').check()
+            page.locator('.modal label:has-text("Geheimes Projekt") input').check()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert page.locator('h3:has-text("Aktueller Stand")').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 1  # im Projekt sichtbar
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            assert page.locator('.dropzone .item').count() == 0, 'geheime Todos nicht in der Übersicht'
+            assert 'Alpha' not in page.locator('select[aria-label="Bereich"]').inner_text()
+            page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
+            assert page.locator('.planner .item').count() == 0 and 'Alpha' not in page.locator('select[aria-label="Projekt"]').inner_text()
+            page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.item:has-text("Alpha")')
+            assert 'geheim' in page.locator('.item:has-text("Alpha")').inner_text() and page.locator('.note-line').count() == 0
+            page.click('.item a:has-text("Alpha")'); page.wait_for_selector('button[title="Projekt-Einstellungen"]'); page.click('button[title="Projekt-Einstellungen"]')
+            page.locator('.modal label:has-text("Geheimes Projekt") input').uncheck()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            assert page.locator('.dropzone .item').count() > 0 and 'Alpha' in page.locator('select[aria-label="Bereich"]').inner_text()
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
             # Sortierung: je Tabelle rechtsbündig über der Tabelle auf Höhe der Überschrift (nicht mehr im Kopf)
@@ -292,6 +339,10 @@ def main():
             sel.select_option('alpha'); page.wait_for_timeout(100)
             assert page.evaluate("localStorage.getItem('ph:sort:overview:none')") == 'alpha'
             assert page.locator('select[aria-label="Sortieren nach (Heute)"]').input_value() == 'project'  # je Tabelle eigene Wahl
+            page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]').select_option('project')
+            assert page.locator('button[title="Reihenfolge ändern"]').count() == 0 and page.locator('button[title="Sortieren"]').count() == 0
+            page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]').select_option('manual'); page.wait_for_timeout(100)
+            assert page.locator('.section-head:has(h2:has-text("Ohne Datum")) button[title="Reihenfolge ändern"]').count() == 1
             page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]').select_option('project')
             assert page.locator('h2:has-text("Heute")').count() == 1
             # Abhaken: Zeile bleibt kurz stehen und verschwindet dann ohne weiteren Klick

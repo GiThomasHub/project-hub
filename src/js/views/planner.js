@@ -11,10 +11,12 @@ export function renderPlanner(root, ctx) {
   const f = ctx.filters.planner ||= { start: 0, count: DEFAULT_DAYS, scope: 'all' };
   const now = new Date();
   const days = buildDays(now, f.start, f.count);
+  const shown = app.S.projects.filter((p) => !p.is_secret); // geheime Projekte nur im Projekt selbst
+  if (f.scope !== 'all' && f.scope !== 'private' && !shown.some((p) => p.id === f.scope)) f.scope = 'all';
   const scopeSel = h('select', { class: 'compact', 'aria-label': 'Projekt', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
-    h('option', { value: 'all' }, 'Alle Projekte'), h('option', { value: 'private' }, 'Privat'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
+    h('option', { value: 'all' }, 'Alle Projekte'), h('option', { value: 'private' }, 'Privat'), shown.map((p) => h('option', { value: p.id }, p.name)));
   scopeSel.value = f.scope;
-  const todos = app.S.items.filter((i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope));
+  const todos = app.visibleItems().filter((i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope));
   const g = groupPlan(todos, now, days);
   const todayKey = days.find((d) => d.date.toDateString() === now.toDateString())?.key;
 
