@@ -32,9 +32,7 @@ export function renderOverview(root, ctx, route) {
   const scoped = app.visibleItems().filter(inScope).filter((i) => i.kind === f.kind);
   const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), scopeSel),
-    h('div', { class: 'row between' }, h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
-      h('div', { class: 'row' },
-        f.kind === 'todo' && h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(all, f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name) }, iconEl('clipboard')))),
+    h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
     tagBar(ctx, scoped, f)];
 
   if (f.kind === 'note') {
@@ -43,6 +41,7 @@ export function renderOverview(root, ctx, route) {
     mount(root, ...kids); return;
   }
 
+  const projectName = f.scope === 'all' || f.scope === 'private' ? null : app.projectById(f.scope)?.name;
   const open = all.filter((i) => !i.done);
   const now = new Date();
   const sections = [
@@ -56,6 +55,8 @@ export function renderOverview(root, ctx, route) {
     if (!list.length && key !== 'none') continue;
     const ordered = sortItems(list, sortOf(key), app.projectById);
     kids.push(h('div', { class: 'section-head' }, h('h2', null, `${label} `, h('span', { class: 'muted small' }, ordered.length)), h('div', { class: 'row' },
+        // Kopieren der Todos dieser Tabelle, links neben der Sortierung
+        ordered.length > 0 && h('button', { class: 'icon-btn', title: `${label} kopieren`, 'aria-label': `${label} kopieren`, onclick: () => copyTodosDialog(ordered, projectName) }, iconEl('clipboard')),
         key === 'none' && sortOf('none') === 'manual' && h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, iconEl('pencil')),
         sortSelect(key, label))),
       h('div', { class: `card dropzone`, dataset: { zone: key } }, ordered.length

@@ -273,7 +273,13 @@ def main():
             # Aktueller Stand: speichern sperrt das Feld und hält das Datum fest, Bearbeiten öffnet es wieder
             card = page.locator('.card:has(h3:has-text("Aktueller Stand"))')
             assert 'Noch kein Stand' in card.inner_text()
-            card.locator('button:has-text("Bearbeiten")').click()
+            # Kopfzeile: nur Stift-Symbol (kein Text), Titel und Symbol auf einer Höhe, kein überflüssiger Abstand oben
+            page.wait_for_timeout(500)  # Neuzeichnen nach dem Sync abwarten
+            hb3 = card.locator('h3').bounding_box(); bb3 = card.locator('button[aria-label="Bearbeiten"]').bounding_box(); cbx = card.bounding_box()
+            assert card.locator('button[aria-label="Bearbeiten"]').inner_text().strip() == ''
+            assert abs((hb3['y'] + hb3['height'] / 2) - (bb3['y'] + bb3['height'] / 2)) < 3 and hb3['y'] - cbx['y'] < 18 and bb3['y'] - cbx['y'] < 16, (hb3, bb3, cbx)
+            page.emulate_media(color_scheme='dark'); card.screenshot(path='/tmp/ph-stand.png'); page.emulate_media(color_scheme='light')
+            card.locator('button[aria-label="Bearbeiten"]').click()
             note = page.locator('textarea[aria-label="Aktueller Stand"]')
             note.fill('Backend fertig\nNächster Schritt: Tests'); page.wait_for_timeout(100)
             page.click('.card:has(textarea[aria-label="Aktueller Stand"]) button:has-text("Speichern")'); page.wait_for_timeout(300)
@@ -282,7 +288,7 @@ def main():
             assert 'Backend fertig' in card.inner_text() and f'Gespeichert am {today}' in card.inner_text(), card.inner_text()
             proj = [r for r in tables['projects'].values()][0]
             assert proj['progress_note'] == 'Backend fertig\nNächster Schritt: Tests' and proj['progress_note_at'], proj
-            card.locator('button:has-text("Bearbeiten")').click()
+            card.locator('button[aria-label="Bearbeiten"]').click()
             assert page.locator('textarea[aria-label="Aktueller Stand"]').input_value().startswith('Backend fertig')
             page.fill('textarea[aria-label="Aktueller Stand"]', 'verworfen'); page.click('.card button:has-text("Abbrechen")'); page.wait_for_timeout(100)
             assert 'Backend fertig' in card.inner_text() and 'verworfen' not in card.inner_text()
@@ -344,6 +350,17 @@ def main():
             page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]').select_option('manual'); page.wait_for_timeout(100)
             assert page.locator('.section-head:has(h2:has-text("Ohne Datum")) button[title="Reihenfolge ändern"]').count() == 1
             page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]').select_option('project')
+            # Kopieren je Tabelle, links neben der Sortierung (nicht mehr im Seitenkopf)
+            sec = page.locator('.section-head:has(h2:has-text("Heute"))')
+            cp = sec.locator('button[aria-label="Heute kopieren"]'); assert cp.count() == 1 and page.locator('button[title="Todos kopieren"]').count() == 0
+            assert cp.bounding_box()['x'] + cp.bounding_box()['width'] <= sec.locator('.sortctl').bounding_box()['x'] + 1
+            cp.click(); page.wait_for_selector('.modal textarea'); assert 'Erstes Todo' in page.locator('.modal textarea').input_value()
+            page.keyboard.press('Escape'); page.wait_for_timeout(100)
+            # Geöffnete Sortierliste hat dieselbe abgerundete Form wie die Pille (Chrome/Edge)
+            page.emulate_media(color_scheme='dark'); sec.locator('.sortctl select').click(); page.wait_for_timeout(200)
+            rad = sec.locator('.sortctl select').evaluate("el => parseFloat(getComputedStyle(el, '::picker(select)').borderTopLeftRadius)")
+            assert rad >= 12, rad
+            page.screenshot(path='/tmp/ph-sortpopup.png'); page.keyboard.press('Escape'); page.emulate_media(color_scheme='light'); page.wait_for_timeout(100)
             assert page.locator('h2:has-text("Heute")').count() == 1
             # Abhaken: Zeile bleibt kurz stehen und verschwindet dann ohne weiteren Klick
             row = page.locator('.item:has-text("Viertes Todo")')
