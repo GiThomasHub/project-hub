@@ -35,8 +35,18 @@ select.compact { width: auto; max-width: 100%; }
 .sortctl { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .sortctl:focus-within, .sortctl:hover { border-color: var(--accent); }
 .sortctl select { width: auto; min-height: 32px; border: 0; background: transparent; color: inherit; padding: 4px 8px 4px 2px; cursor: pointer; } /* Schrift bleibt 16px (iOS-Zoom) */
+/* Geöffnete Liste im gleichen Stil (abgerundet), wo der Browser es kann (Chrome/Edge); sonst normale Liste des Systems */
+@supports (appearance: base-select) {
+  .sortctl select, .sortctl select::picker(select) { appearance: base-select; }
+  .sortctl select::picker(select) { margin-top: 6px; padding: 4px; min-width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .sortctl select option { padding: 8px 12px; border-radius: 10px; background: transparent; color: var(--text); cursor: pointer; }
+  .sortctl select option:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .sortctl select option:checked { font-weight: 600; color: var(--accent); }
+}
 .sortbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 8px; }
-.card .row > h3 { margin: 0; } /* sonst unnötiger Abstand oben, z. B. «Aktueller Stand» */
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 28px; }
+.card-head h3 { margin: 0; line-height: 1.2; }
+.card-head .icon-btn { min-width: 28px; min-height: 28px; padding: 2px 6px; margin: -2px -6px -2px 0; } /* Symbol bündig zum Kartenrand, Zeile nicht höher als der Titel */
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 a { color: var(--accent); }

@@ -71,8 +71,8 @@ function progressCard(ctx, p, f) {
   const saved = (p.progress_note || '').trim();
   if (!st.editing) {
     return h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('h3', null, 'Aktueller Stand'),
-        h('button', { onclick: () => { st.editing = true; st.draft = p.progress_note || ''; st.focus = true; ctx.rerender(); } }, iconEl('pencil', { size: 16 }), ' Bearbeiten')),
+      h('div', { class: 'card-head' }, h('h3', null, 'Aktueller Stand'),
+        h('button', { class: 'icon-btn', title: 'Bearbeiten', 'aria-label': 'Bearbeiten', onclick: () => { st.editing = true; st.draft = p.progress_note || ''; st.focus = true; ctx.rerender(); } }, iconEl('pencil', { size: 16 }))),
       saved
         ? [mdBox(saved), p.progress_note_at && h('p', { class: 'muted small' }, `Gespeichert am ${formatDate(p.progress_note_at)}`)]
         : h('p', { class: 'muted small' }, 'Noch kein Stand hinterlegt: Wo steht das Projekt, was kommt als Nächstes?'));
