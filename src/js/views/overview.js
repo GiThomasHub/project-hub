@@ -2,7 +2,7 @@ import { h, mount, colorClass, sortControl } from '../ui.js';
 import { itemRow, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { dueBucket, startOfDay, sortByKey, getPref, setPref } from '../util.js';
-import { itemSortOptions, sortItems } from '../sorting.js';
+import { itemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
 
 export function renderOverview(root, ctx, route) {
@@ -19,7 +19,7 @@ export function renderOverview(root, ctx, route) {
   // Standard Projekt; frühere gemeinsame Einstellung gilt als Vorgabe, solange sie für die Tabelle passt.
   const sortOf = (table) => {
     const keys = itemSortOptions(table).map(([k]) => k);
-    return (f.sorts[table] ||= getPref(`sort:overview:${table}`, keys, getPref('sort:overview', keys, 'project')));
+    return (f.sorts[table] ||= getPref(`sort:overview:${table}`, keys, getPref('sort:overview', keys, 'project', SORT_ALIASES), SORT_ALIASES));
   };
   const sortSelect = (table, label) => sortControl({ label: `Sortieren nach (${label})`, options: itemSortOptions(table), value: sortOf(table), onChange: (v) => {
     f.sorts[table] = v; setPref(`sort:overview:${table}`, v);
@@ -54,9 +54,10 @@ export function renderOverview(root, ctx, route) {
   for (const [key, label, list] of sections) {
     if (!list.length && key !== 'none') continue;
     const ordered = sortItems(list, sortOf(key), app.projectById);
-    kids.push(h('div', { class: 'section-head' }, h('h2', null, `${label} `, h('span', { class: 'muted small' }, ordered.length)), h('div', { class: 'row' },
-        // Kopieren der Todos dieser Tabelle, links neben der Sortierung
-        ordered.length > 0 && h('button', { class: 'icon-btn', title: `${label} kopieren`, 'aria-label': `${label} kopieren`, onclick: () => copyTodosDialog(ordered, projectName) }, iconEl('clipboard')),
+    kids.push(h('div', { class: 'section-head' }, h('h2', null, `${label} `, h('span', { class: 'muted small' }, ordered.length)),
+      // Kopieren der Todos dieser Tabelle, links neben der Sortierung (auf dem Handy bleibt es bei der Überschrift, die Sortierung rutscht darunter)
+      ordered.length > 0 && h('button', { class: 'icon-btn copy-btn', title: `${label} kopieren`, 'aria-label': `${label} kopieren`, onclick: () => copyTodosDialog(ordered, projectName) }, iconEl('clipboard')),
+      h('div', { class: 'row' },
         key === 'none' && sortOf('none') === 'manual' && h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, iconEl('pencil')),
         sortSelect(key, label))),
       h('div', { class: `card dropzone`, dataset: { zone: key } }, ordered.length

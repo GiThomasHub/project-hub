@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortItems, sortProjects, byDue, itemSortOptions, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
-import { formatDate } from '../src/js/util.js';
+import { sortItems, sortProjects, byDue, itemSortOptions, projectItemSortOptions, SORT_ALIASES, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
+import { formatDate, getPref } from '../src/js/util.js';
 
 const projects = [
   { id: 'p1', name: 'Zebra', icon: 'cart', sort_key: 'a1' },
@@ -32,7 +32,36 @@ test('Einträge alphabetisch: Umlaute und Gross-/Kleinschreibung, leerer Titel z
 
 test('Einträge nach Erstellung: neueste zuoberst, ohne created_at gilt updated_at', () => {
   const list = [item('a', 't', null, '2026-12-01T00:00:00Z'), { id: 'b', title: 't', sort_key: 'b', updated_at: '2026-12-10T00:00:00Z' }, item('c', 't', null, '2026-12-05T00:00:00Z')];
-  assert.deepEqual(ids(sortItems(list, 'created', byId)), ['b', 'c', 'a']);
+  assert.deepEqual(ids(sortItems(list, 'created_desc', byId)), ['b', 'c', 'a']);
+  assert.deepEqual(ids(sortItems(list, 'created', byId)), ['b', 'c', 'a']); // alter Wert = neueste zuoberst
+});
+
+test('Einträge nach Erstellung: älteste zuoberst; Gleichstand nach Reihenfolge', () => {
+  const list = [item('a', 't', null, '2026-12-01T00:00:00Z'), { id: 'b', title: 't', sort_key: 'b', updated_at: '2026-12-10T00:00:00Z' }, item('c', 't', null, '2026-12-05T00:00:00Z'), item('d', 't', null, '2026-12-05T00:00:00Z', 'a')];
+  assert.deepEqual(ids(sortItems(list, 'created_asc', byId)), ['a', 'd', 'c', 'b']);
+});
+
+test('Erstellung hat zwei Optionen mit den vorgegebenen Bezeichnungen', () => {
+  const labels = Object.fromEntries(itemSortOptions('today'));
+  assert.equal(labels.created_desc, 'Neuste zuerst');
+  assert.equal(labels.created_asc, 'Älteste zuerst');
+  assert.ok(!('created' in labels) && ITEM_SORT_KEYS.includes('created_asc') && ITEM_SORT_KEYS.includes('created_desc'));
+});
+
+test('Gespeicherte Auswahl "created" gilt weiter als "Neuste zuerst"', () => {
+  const store = new Map([['ph:sort:x', 'created'], ['ph:sort:y', 'unsinn']]);
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  try {
+    const keys = itemSortOptions('today').map(([k]) => k);
+    assert.equal(getPref('sort:x', keys, 'project', SORT_ALIASES), 'created_desc');
+    assert.equal(getPref('sort:y', keys, 'project', SORT_ALIASES), 'project');
+  } finally { delete globalThis.localStorage; }
+});
+
+test('Sortieroptionen im Projekt: Todos ohne, Notizen mit "Zuletzt geändert"; Manuell zuletzt', () => {
+  const keys = (k) => projectItemSortOptions(k).map(([x]) => x);
+  assert.deepEqual(keys('todo'), ['alpha', 'created_desc', 'created_asc', 'manual']);
+  assert.deepEqual(keys('note'), ['alpha', 'created_desc', 'created_asc', 'updated', 'manual']);
 });
 
 test('Manuell folgt sort_key; Eingabe wird nicht verändert', () => {
@@ -70,9 +99,9 @@ test('formatDate: TT.MM.JJJJ, ungültig = leer', () => {
 
 test('Sortieroptionen je Tabelle: gleiche Basis, vierte Option je nach Tabelle', () => {
   const keys = (t) => itemSortOptions(t).map(([k]) => k);
-  assert.deepEqual(keys('today'), ['project', 'alpha', 'created', 'due']);
-  assert.deepEqual(keys('none'), ['project', 'alpha', 'created', 'manual']);
-  assert.deepEqual(keys('notes'), ['project', 'alpha', 'created', 'updated']);
+  assert.deepEqual(keys('today'), ['project', 'alpha', 'created_desc', 'created_asc', 'due']);
+  assert.deepEqual(keys('none'), ['project', 'alpha', 'created_desc', 'created_asc', 'manual']);
+  assert.deepEqual(keys('notes'), ['project', 'alpha', 'created_desc', 'created_asc', 'updated']);
 });
 
 test('Sortierung nach Fälligkeit und zuletzt geändert', () => {
