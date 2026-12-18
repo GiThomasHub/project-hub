@@ -41,14 +41,14 @@ test('Einträge nach Erstellung: älteste zuoberst; Gleichstand nach Reihenfolge
   assert.deepEqual(ids(sortItems(list, 'created_asc', byId)), ['a', 'd', 'c', 'b']);
 });
 
-test('Erstellungsdatum hat zwei Optionen mit den vorgegebenen Bezeichnungen', () => {
+test('Erstellung hat zwei Optionen mit den vorgegebenen Bezeichnungen', () => {
   const labels = Object.fromEntries(itemSortOptions('today'));
-  assert.equal(labels.created_desc, 'Erstellungsdatum (Neustes zuerst)');
-  assert.equal(labels.created_asc, 'Erstellungsdatum (Ältestes zuerst)');
+  assert.equal(labels.created_desc, 'Neuste zuerst');
+  assert.equal(labels.created_asc, 'Älteste zuerst');
   assert.ok(!('created' in labels) && ITEM_SORT_KEYS.includes('created_asc') && ITEM_SORT_KEYS.includes('created_desc'));
 });
 
-test('Gespeicherte Auswahl "created" gilt weiter als "Neustes zuerst"', () => {
+test('Gespeicherte Auswahl "created" gilt weiter als "Neuste zuerst"', () => {
   const store = new Map([['ph:sort:x', 'created'], ['ph:sort:y', 'unsinn']]);
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   try {

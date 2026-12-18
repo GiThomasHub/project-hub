@@ -23,10 +23,10 @@ export function renderProject(root, ctx, id) {
   const allTodos = app.itemsOf(id, 'todo').filter(inGroup);
   const allNotes = app.itemsOf(id, 'note').filter(inGroup);
   const todos = byTag(allTodos, tf.tag);
-  // Sortierung je Art (Checkliste / Notizen), gilt für alle Projekte. Standard: Todos manuell, Notizen zuletzt geändert.
+  // Sortierung je Art (Checkliste / Notizen), gilt für alle Projekte. Standard: Älteste zuerst.
   const sortOf = (kind) => {
     const keys = projectItemSortOptions(kind).map(([k]) => k);
-    return (f[`mode:${kind}`] ||= getPref(`sort:project:${kind}`, keys, kind === 'note' ? 'updated' : 'manual', SORT_ALIASES));
+    return (f[`mode:${kind}`] ||= getPref(`sort:project:${kind}`, keys, 'created_asc', SORT_ALIASES));
   };
   const sortSelect = (kind, label) => sortControl({ label: `Sortieren nach (${label})`, options: projectItemSortOptions(kind), value: sortOf(kind), onChange: (v) => {
     f[`mode:${kind}`] = v; setPref(`sort:project:${kind}`, v);

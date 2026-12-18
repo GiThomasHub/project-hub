@@ -107,7 +107,9 @@ def main():
             page.click('.modal button:has-text("Schliessen")')
             # Projekt-Checkliste: Sortierung rechts oberhalb der Liste, Kopieren/E-Mail links davon; Stift nur bei «Manuell»
             psel = page.locator('select[aria-label="Sortieren nach (Checkliste)"]')
-            assert psel.input_value() == 'manual' and psel.locator('option').all_inner_texts() == ['Alphabetisch', 'Erstellungsdatum (Neustes zuerst)', 'Erstellungsdatum (Ältestes zuerst)', 'Manuell']
+            assert psel.input_value() == 'created_asc' and psel.locator('option').all_inner_texts() == ['Alphabetisch', 'Neuste zuerst', 'Älteste zuerst', 'Manuell']  # Standard: Älteste zuerst
+            assert page.locator('button[title="Reihenfolge ändern"]').count() == 0  # Stift nur bei «Manuell»
+            psel.select_option('manual'); page.wait_for_timeout(100)
             psb = page.locator('.sortctl').bounding_box(); cpb = page.locator('button[aria-label="Todos kopieren"]').bounding_box(); mlb = page.locator('button[aria-label="Per E-Mail senden"]').bounding_box()
             lstb = page.locator('.dropzone[data-zone="open"]').bounding_box(); pnb = page.locator('button[title="Reihenfolge ändern"]').bounding_box()
             assert cpb['x'] < mlb['x'] < pnb['x'] < psb['x'], 'Kopieren, E-Mail, Stift, Sortierung von links nach rechts'
@@ -140,7 +142,7 @@ def main():
             page.click('button:has-text("Notizen")'); page.wait_for_selector('.item:has-text("Idee")')
             assert page.evaluate('window.__xss') is None
             nsel = page.locator('select[aria-label="Sortieren nach (Notizen)"]')
-            assert nsel.input_value() == 'updated' and nsel.locator('option').all_inner_texts()[-2:] == ['Zuletzt geändert', 'Manuell'], nsel.input_value()
+            assert nsel.input_value() == 'created_asc' and nsel.locator('option').all_inner_texts()[-2:] == ['Zuletzt geändert', 'Manuell'], nsel.input_value()
             assert page.locator('button[aria-label="Todos kopieren"]').count() == 0
             nsel.select_option('alpha'); page.wait_for_timeout(100); nsel.select_option('updated'); page.wait_for_timeout(100)
             assert page.locator('.item img').count() == 0
@@ -352,7 +354,7 @@ def main():
             assert page.locator('h1 ~ .row select[aria-label^="Sortieren nach"]').count() == 0
             sel = page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]')
             assert sel.input_value() == 'project'  # Standard
-            assert sel.locator('option').all_inner_texts() == ['Projekt', 'Alphabetisch', 'Erstellungsdatum (Neustes zuerst)', 'Erstellungsdatum (Ältestes zuerst)', 'Manuell']
+            assert sel.locator('option').all_inner_texts() == ['Projekt', 'Alphabetisch', 'Neuste zuerst', 'Älteste zuerst', 'Manuell']
             assert page.locator('select[aria-label="Sortieren nach (Heute)"] option').all_inner_texts()[-1] == 'Fälligkeit'
             head = page.locator('.section-head:has(h2:has-text("Ohne Datum"))'); hb = head.bounding_box(); h2b = head.locator('h2').bounding_box(); sb2 = sel.bounding_box()
             cardb = head.locator('xpath=following-sibling::div[1]').bounding_box()
@@ -433,7 +435,7 @@ def main():
             m.locator('.fab').tap(); m.screenshot(path='/tmp/ph-quick.png'); m.keyboard.press('Escape')
             m.locator('.nav a[data-href="#/projects"]').tap(); m.locator('button:has-text("+ Projekt")').tap(); m.screenshot(path='/tmp/ph-picker.png'); m.keyboard.press('Escape')
             m.screenshot(path='/tmp/ph-projects.png')
-            # Lange Option («Erstellungsdatum (Neustes zuerst)») sprengt auf dem Handy die Zeile nicht
+            # Lange Option («Neuste zuerst») sprengt auf dem Handy die Zeile nicht
             m.locator('.nav a[data-href="#/overview"]').tap(); m.wait_for_selector('select[aria-label="Sortieren nach (Ohne Datum)"]')
             for sel_el in m.locator('.sortctl select').all():
                 sel_el.select_option('created_desc')

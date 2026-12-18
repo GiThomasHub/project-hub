@@ -6,7 +6,7 @@ const collator = new Intl.Collator('de-CH', { sensitivity: 'base', numeric: true
 export const byText = (a, b) => collator.compare(a || '', b || '');
 
 // "Manuell" = die per Ziehen festgelegte Reihenfolge (sort_key).
-const CREATED_SORTS = [['created_desc', 'Erstellungsdatum (Neustes zuerst)'], ['created_asc', 'Erstellungsdatum (Ältestes zuerst)']];
+const CREATED_SORTS = [['created_desc', 'Neuste zuerst'], ['created_asc', 'Älteste zuerst']];
 const ITEM_SORT_BASE = [['project', 'Projekt'], ['alpha', 'Alphabetisch'], ...CREATED_SORTS];
 export const ITEM_SORTS = [...ITEM_SORT_BASE, ['manual', 'Manuell']];
 // Früher gab es nur "Erstellungsdatum" (= neueste zuoberst): gespeicherte Auswahl bleibt gültig.
