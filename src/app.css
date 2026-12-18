@@ -29,20 +29,23 @@ input:not([type=checkbox]):not([type=radio]), select, textarea {
 }
 textarea { resize: vertical; min-height: 90px; }
 select.compact { width: auto; max-width: 100%; }
-.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 1.2rem 0 .5rem; }
+.section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 8px; margin: 1.2rem 0 .5rem; }
+.section-head h2 { flex: 1 1 auto; }
+.section-head > .row { flex-wrap: nowrap; max-width: 100%; margin-left: auto; } /* schmal: Sortierung rutscht unter die Überschrift, bleibt rechtsbündig */
 .section-head h2 { margin: 0; }
 /* Sortierung: Pille mit Symbol, muted und ohne Kasten, damit sie nicht wie der Projekt-Selektor aussieht */
 .sortctl { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .sortctl:focus-within, .sortctl:hover { border-color: var(--accent); }
-.sortctl select { width: auto; min-height: 32px; border: 0; background: transparent; color: inherit; padding: 4px 8px 4px 2px; cursor: pointer; } /* Schrift bleibt 16px (iOS-Zoom) */
+.sortctl select { white-space: nowrap; width: auto; min-height: 32px; border: 0; background: transparent; color: inherit; padding: 4px 8px 4px 2px; cursor: pointer; } /* Schrift bleibt 16px (iOS-Zoom) */
 /* Geöffnete Liste im gleichen Stil (abgerundet), wo der Browser es kann (Chrome/Edge); sonst normale Liste des Systems */
 @supports (appearance: base-select) {
   .sortctl select, .sortctl select::picker(select) { appearance: base-select; }
-  .sortctl select::picker(select) { margin-top: 6px; padding: 4px; min-width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .sortctl select::picker(select) { position-area: block-end span-inline-start; margin-top: 6px; width: max-content; min-width: anchor-size(width); max-width: calc(100vw - 16px); padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
   .sortctl select option { padding: 8px 12px; border-radius: 10px; background: transparent; color: var(--text); cursor: pointer; }
   .sortctl select option:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .sortctl select option:checked { font-weight: 600; color: var(--accent); }
 }
+@media (max-width: 340px) { .sortctl { padding-left: 4px; } .sortctl > :not(select) { display: none; } } /* sehr schmal: Sortier-Symbol weglassen, damit auch die längste Option passt */
 .sortbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 8px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 28px; }
 .card-head h3 { margin: 0; line-height: 1.2; }

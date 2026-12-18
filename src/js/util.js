@@ -10,8 +10,9 @@ function fallbackUuid() {
 export const nowIso = () => new Date().toISOString();
 
 // Kleine Anzeige-Einstellungen (z. B. Sortierung) lokal merken; ohne Speicher gilt der Standard.
-export function getPref(key, allowed, fallback) {
-  try { const v = globalThis.localStorage?.getItem(`ph:${key}`); return allowed.includes(v) ? v : fallback; } catch { return fallback; }
+// aliases: frühere Werte, die auf einen heutigen Wert abgebildet werden (z. B. { created: 'created_desc' }).
+export function getPref(key, allowed, fallback, aliases = {}) {
+  try { const raw = globalThis.localStorage?.getItem(`ph:${key}`); const v = aliases[raw] ?? raw; return allowed.includes(v) ? v : fallback; } catch { return fallback; }
 }
 export function setPref(key, value) {
   try { globalThis.localStorage?.setItem(`ph:${key}`, value); } catch { /* privater Modus: nur für diese Sitzung */ }

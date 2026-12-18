@@ -1,9 +1,10 @@
-import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker } from '../ui.js';
+import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl } from '../ui.js';
 import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { projectMailText, sendByEmail } from '../mail.js';
-import { sortByKey, safeUrl, nowIso, formatDate } from '../util.js';
+import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
+import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
 import { isRepoName } from '../validate.js';
 
@@ -22,32 +23,47 @@ export function renderProject(root, ctx, id) {
   const allTodos = app.itemsOf(id, 'todo').filter(inGroup);
   const allNotes = app.itemsOf(id, 'note').filter(inGroup);
   const todos = byTag(allTodos, tf.tag);
-  const open = todos.filter((t) => !t.done).sort(sortByKey);
+  // Sortierung je Art (Checkliste / Notizen), gilt für alle Projekte. Standard: Todos manuell, Notizen zuletzt geändert.
+  const sortOf = (kind) => {
+    const keys = projectItemSortOptions(kind).map(([k]) => k);
+    return (f[`mode:${kind}`] ||= getPref(`sort:project:${kind}`, keys, kind === 'note' ? 'updated' : 'manual', SORT_ALIASES));
+  };
+  const sortSelect = (kind, label) => sortControl({ label: `Sortieren nach (${label})`, options: projectItemSortOptions(kind), value: sortOf(kind), onChange: (v) => {
+    f[`mode:${kind}`] = v; setPref(`sort:project:${kind}`, v);
+    if (v !== 'manual') sf.on = false;
+    ctx.rerender();
+  } });
+  const pencil = (kind) => sortOf(kind) === 'manual' && h('button', { class: `icon-btn${sf.on ? ' active' : ''}`, title: sf.on ? 'Sortieren beenden' : 'Reihenfolge ändern', 'aria-label': sf.on ? 'Sortieren beenden' : 'Reihenfolge ändern', onclick: () => { sf.on = !sf.on; ctx.rerender(); } }, iconEl('pencil'));
+  const open = sortItems(todos.filter((t) => !t.done), sortOf('todo'));
   const done = todos.filter((t) => t.done);
-  const notes = byTag(allNotes, tf.tag);
+  const notes = sortItems(byTag(allNotes, tf.tag), sortOf('note'));
+  const dragOn = (kind) => sf.on && sortOf(kind) === 'manual';
 
   const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
   const head = h('div', { class: 'row between' },
     h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name)),
     h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, iconEl('gear')));
 
+  // Rechts oberhalb der Liste: links Kopieren / E-Mail / todo.md, ganz rechts (Stift nur bei "Manuell") die Sortierung.
+  const orderedTodos = [...open, ...done];
   const todoActions = h('div', { class: 'row end' },
-    h('button', { class: `icon-btn${sf.on ? ' active' : ''}`, title: sf.on ? 'Sortieren beenden' : 'Sortieren', 'aria-label': sf.on ? 'Sortieren beenden' : 'Sortieren', onclick: () => { sf.on = !sf.on; ctx.rerender(); } }, iconEl('pencil')),
-    h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(todos, p.name) }, iconEl('clipboard')),
-    h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, todos), { toast }) }, iconEl('mail')),
+    h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(orderedTodos, p.name) }, iconEl('clipboard')),
+    h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, orderedTodos), { toast }) }, iconEl('mail')),
     p.github_repo && h('button', { title: 'todo.md als Draft-PR auf GitHub schreiben', onclick: async (e) => {
       e.target.disabled = true;
       try { const r = await api.fn('github-push-todo', { project_id: id }); toast(r.changed ? 'todo.md auf Branch project-hub/todo geschrieben (Draft-PR)' : 'todo.md bereits aktuell', 'ok'); if (/^https:\/\/github\.com\//.test(r.pr_url || '')) window.open(r.pr_url, '_blank', 'noopener'); }
       catch (err) { toast(err.message, 'error'); } finally { e.target.disabled = false; }
-    } }, iconEl('upload'), ' todo.md'));
+    } }, iconEl('upload'), ' todo.md'),
+    pencil('todo'), sortSelect('todo', 'Checkliste'));
 
   let content;
   if (tab === 'todos') {
     content = [todoActions,
-      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: sf.on }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
+      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: dragOn('todo') }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
       done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t))))) : null];
   } else if (tab === 'notes') {
-    content = [h('div', { class: 'card' }, notes.length ? h('ul', { class: 'list' }, notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((n) => itemRow(ctx, n))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
+    content = [h('div', { class: 'row end' }, pencil('note'), sortSelect('note', 'Notizen')),
+      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, notes.length ? h('ul', { class: 'list' }, notes.map((n) => itemRow(ctx, n, { handle: dragOn('note') }))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
   } else if (tab === 'files') {
     content = [attachmentsBlock(ctx, { project_id: id })];
   } else {
@@ -60,7 +76,9 @@ export function renderProject(root, ctx, id) {
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
-  if (tab === 'todos' && sf.on) enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: open, before, after }) });
+  if ((tab === 'todos' || tab === 'notes') && dragOn(tab === 'todos' ? 'todo' : 'note')) {
+    enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: tab === 'todos' ? open : notes, before, after }) });
+  }
 }
 
 // Persönliche Notiz "Aktueller Stand": gespeichert = gesperrt mit Datum, "Bearbeiten" öffnet das Feld wieder.

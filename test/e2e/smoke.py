@@ -105,9 +105,25 @@ def main():
             txt = page.locator('.modal textarea').input_value()
             assert '\n1. Erstes Todo' in txt and '\n3. Drittes Todo' in txt, txt
             page.click('.modal button:has-text("Schliessen")')
-            # Projekt-Checkliste: wie bei Projekten/Übersicht nicht verschiebbar by default, erst im Sortiermodus
+            # Projekt-Checkliste: Sortierung rechts oberhalb der Liste, Kopieren/E-Mail links davon; Stift nur bei «Manuell»
+            psel = page.locator('select[aria-label="Sortieren nach (Checkliste)"]')
+            assert psel.input_value() == 'manual' and psel.locator('option').all_inner_texts() == ['Alphabetisch', 'Erstellungsdatum (Neustes zuerst)', 'Erstellungsdatum (Ältestes zuerst)', 'Manuell']
+            psb = page.locator('.sortctl').bounding_box(); cpb = page.locator('button[aria-label="Todos kopieren"]').bounding_box(); mlb = page.locator('button[aria-label="Per E-Mail senden"]').bounding_box()
+            lstb = page.locator('.dropzone[data-zone="open"]').bounding_box(); pnb = page.locator('button[title="Reihenfolge ändern"]').bounding_box()
+            assert cpb['x'] < mlb['x'] < pnb['x'] < psb['x'], 'Kopieren, E-Mail, Stift, Sortierung von links nach rechts'
+            assert psb['y'] + psb['height'] <= lstb['y'] + 1 and abs((psb['x'] + psb['width']) - (lstb['x'] + lstb['width'])) < 2, 'rechts oberhalb der Liste'
+            first_title = lambda: page.locator('.dropzone .item .title').first.inner_text()
+            psel.select_option('alpha'); page.wait_for_timeout(100)
+            assert page.locator('button[title="Reihenfolge ändern"]').count() == 0 and page.locator('.handle').count() == 0
+            assert page.evaluate("localStorage.getItem('ph:sort:project:todo')") == 'alpha'
+            titles = page.locator('.dropzone .item .title').all_inner_texts(); assert titles == sorted(titles, key=str.lower), titles
+            psel.select_option('created_asc'); page.wait_for_timeout(100); asc = page.locator('.dropzone .item .title').all_inner_texts()
+            psel.select_option('created_desc'); page.wait_for_timeout(100); desc = page.locator('.dropzone .item .title').all_inner_texts()
+            assert asc == desc[::-1] and len(asc) == 3, (asc, desc)
+            psel.select_option('manual'); page.wait_for_timeout(100)
+            page.emulate_media(color_scheme='dark'); page.screenshot(path='/tmp/ph-project-sort.png'); page.emulate_media(color_scheme='light')
             assert page.locator('.handle').count() == 0
-            page.click('button[title="Sortieren"]'); page.wait_for_timeout(100)
+            page.click('button[title="Reihenfolge ändern"]'); page.wait_for_timeout(100)
             assert page.locator('.handle').count() == 3
             # Drag-and-drop: drittes Todo an den Anfang
             h3 = page.locator('.item:has-text("Drittes Todo") .handle'); first = page.locator('.item:has-text("Erstes Todo")')
@@ -123,6 +139,10 @@ def main():
             # Notiz-Tab: XSS wird als Text gezeigt, nicht ausgeführt
             page.click('button:has-text("Notizen")'); page.wait_for_selector('.item:has-text("Idee")')
             assert page.evaluate('window.__xss') is None
+            nsel = page.locator('select[aria-label="Sortieren nach (Notizen)"]')
+            assert nsel.input_value() == 'updated' and nsel.locator('option').all_inner_texts()[-2:] == ['Zuletzt geändert', 'Manuell'], nsel.input_value()
+            assert page.locator('button[aria-label="Todos kopieren"]').count() == 0
+            nsel.select_option('alpha'); page.wait_for_timeout(100); nsel.select_option('updated'); page.wait_for_timeout(100)
             assert page.locator('.item img').count() == 0
             page.locator('.item:has-text("Idee") .title').click(); page.wait_for_selector('.modal')
             page.fill('.modal textarea[aria-label="Text"]', '- punkt\n<script>window.__xss=2</script>\n[x](javascript:window.__xss=3)'); page.click('.modal button:has-text("Vorschau")')
@@ -332,14 +352,14 @@ def main():
             assert page.locator('h1 ~ .row select[aria-label^="Sortieren nach"]').count() == 0
             sel = page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]')
             assert sel.input_value() == 'project'  # Standard
-            assert sel.locator('option').all_inner_texts() == ['Projekt', 'Alphabetisch', 'Erstellungsdatum', 'Manuell']
+            assert sel.locator('option').all_inner_texts() == ['Projekt', 'Alphabetisch', 'Erstellungsdatum (Neustes zuerst)', 'Erstellungsdatum (Ältestes zuerst)', 'Manuell']
             assert page.locator('select[aria-label="Sortieren nach (Heute)"] option').all_inner_texts()[-1] == 'Fälligkeit'
             head = page.locator('.section-head:has(h2:has-text("Ohne Datum"))'); hb = head.bounding_box(); h2b = head.locator('h2').bounding_box(); sb2 = sel.bounding_box()
             cardb = head.locator('xpath=following-sibling::div[1]').bounding_box()
             assert sb2['x'] > h2b['x'] + h2b['width'] and abs((sb2['x'] + sb2['width']) - (hb['x'] + hb['width'])) < 2, 'rechtsbündig'
             assert sb2['y'] + sb2['height'] <= cardb['y'] + 1 and abs((sb2['y'] + sb2['height'] / 2) - (h2b['y'] + h2b['height'] / 2)) < 20, 'oberhalb der Tabelle, auf Höhe der Überschrift'
             n_before = page.locator('.dropzone .item').count()
-            for mode in ['alpha', 'created', 'project']:
+            for mode in ['alpha', 'created_desc', 'created_asc', 'project']:
                 sel.select_option(mode); page.wait_for_timeout(100)
                 assert page.locator('.dropzone .item').count() == n_before, mode
             sel.select_option('alpha'); page.wait_for_timeout(100)
@@ -360,6 +380,9 @@ def main():
             page.emulate_media(color_scheme='dark'); sec.locator('.sortctl select').click(); page.wait_for_timeout(200)
             rad = sec.locator('.sortctl select').evaluate("el => parseFloat(getComputedStyle(el, '::picker(select)').borderTopLeftRadius)")
             assert rad >= 12, rad
+            # Popup bündig mit der Pille (rechter Rand), nicht über den Seitenrand hinaus
+            pill = sec.locator('.sortctl').bounding_box(); ob = sec.locator('.sortctl select').evaluate("el => { const r = [...el.options].at(-1).getBoundingClientRect(); return {x: r.x, width: r.width}; }")
+            assert ob['x'] >= 0 and ob['width'] < 330 and ob['x'] + ob['width'] <= pill['x'] + pill['width'] + 1 and ob['x'] + ob['width'] >= pill['x'] + pill['width'] - 12, ('Popup rechtsbündig', ob, pill)
             page.screenshot(path='/tmp/ph-sortpopup.png'); page.keyboard.press('Escape'); page.emulate_media(color_scheme='light'); page.wait_for_timeout(100)
             assert page.locator('h2:has-text("Heute")').count() == 1
             # Abhaken: Zeile bleibt kurz stehen und verschwindet dann ohne weiteren Klick
@@ -410,6 +433,16 @@ def main():
             m.locator('.fab').tap(); m.screenshot(path='/tmp/ph-quick.png'); m.keyboard.press('Escape')
             m.locator('.nav a[data-href="#/projects"]').tap(); m.locator('button:has-text("+ Projekt")').tap(); m.screenshot(path='/tmp/ph-picker.png'); m.keyboard.press('Escape')
             m.screenshot(path='/tmp/ph-projects.png')
+            # Lange Option («Erstellungsdatum (Neustes zuerst)») sprengt auf dem Handy die Zeile nicht
+            m.locator('.nav a[data-href="#/overview"]').tap(); m.wait_for_selector('select[aria-label="Sortieren nach (Ohne Datum)"]')
+            for sel_el in m.locator('.sortctl select').all():
+                sel_el.select_option('created_desc')
+            m.wait_for_timeout(150)
+            assert m.evaluate("[...document.querySelectorAll('body *:not(.nav):not(.nav *):not(.toast)')].filter(e => e.getBoundingClientRect().right > 321).length") == 0, ('Inhalt ragt über den Bildschirmrand', m.evaluate("[...document.querySelectorAll('body *:not(.nav):not(.nav *):not(.toast)')].filter(e => e.getBoundingClientRect().right > 321).slice(0, 5).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right))"))
+            for pb in m.locator('.sortctl').all():
+                bb = pb.bounding_box(); assert bb['x'] >= 0 and bb['x'] + bb['width'] <= 320, bb
+                assert pb.locator('select').evaluate("el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1"), 'Text bleibt in der Pille'
+            m.emulate_media(color_scheme='dark'); m.screenshot(path='/tmp/ph-mobile-sort.png', full_page=True); m.emulate_media(color_scheme='light')
             m.set_viewport_size({'width': 360, 'height': 300}); m.locator('.fab').tap()
             box = m.locator('button:has-text("Erfassen + weiter")').bounding_box()
             assert box['y'] >= 0 and box['y'] + box['height'] <= 300, ('Buttons müssen bei offener Tastatur sichtbar sein', box)
