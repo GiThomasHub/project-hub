@@ -7,7 +7,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 
 - Schnell erfassen (Quick-Add mit `@projekt`, `#tag`, `!!`, Datum)
 - Todos, Notizen, Projekte mit Links (GitHub-Repo, PC-Ordner als Pfadtext, URLs)
-- Sortierung in Übersicht, Projektliste und innerhalb der Projekte (Checkliste, Notizen); je Projekt eine persönliche Notiz «Aktueller Stand» mit Speicherdatum
+- Sortierung in Übersicht, Projektliste und innerhalb der Projekte (Checkliste inkl. Fälligkeit, Notizen); Projekte lassen sich archivieren (und wiederherstellen); je Projekt eine persönliche Notiz «Aktueller Stand» mit Speicherdatum
 - Fotos und Dokumente als Anhänge
 - Übersichten über alle Projekte, private Einträge ohne Projekt
 - Planung: Tage untereinander; Todos werden in der Detailkarte («Fällig am») einem Tag zugeteilt

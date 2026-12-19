@@ -8,8 +8,8 @@ import { enableDnd } from '../dnd.js';
 export function renderOverview(root, ctx, route) {
   const { app } = ctx;
   const f = ctx.filters.overview ||= { scope: 'all', kind: 'todo', showDone: false, sortMode: false, sorts: {} };
-  // Geheime Projekte erscheinen weder in der Auswahl noch mit ihren Einträgen (nur im Projekt selbst)
-  const shown = app.S.projects.filter((p) => !p.is_secret);
+  // Geheime und archivierte Projekte erscheinen weder in der Auswahl noch mit ihren Einträgen (nur im Projekt selbst)
+  const shown = app.S.projects.filter((p) => !p.is_secret && p.status !== 'archived');
   if (f.scope !== 'all' && f.scope !== 'private' && !shown.some((p) => p.id === f.scope)) f.scope = 'all';
   const scopeSel = h('select', { class: 'compact', 'aria-label': 'Bereich', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
     h('option', { value: 'all' }, 'Alle'), h('option', { value: 'private' }, 'Privat (ohne Projekt)'),

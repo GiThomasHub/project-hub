@@ -32,9 +32,9 @@ export function createState({ sync, store, api }) {
   }
 
   const projectById = (id) => S.projects.find((p) => p.id === id);
-  // Einträge für Übersicht und Planung: ohne die Todos/Notizen geheimer Projekte (die erscheinen nur im Projekt selbst)
-  const secretIds = () => new Set(S.projects.filter((p) => p.is_secret).map((p) => p.id));
-  const visibleItems = () => { const secret = secretIds(); return S.items.filter((i) => !i.project_id || !secret.has(i.project_id)); };
+  // Einträge für Übersicht und Planung: ohne die Todos/Notizen geheimer und archivierter Projekte (die erscheinen nur im Projekt selbst)
+  const hiddenIds = () => new Set(S.projects.filter((p) => p.is_secret || p.status === 'archived').map((p) => p.id));
+  const visibleItems = () => { const hidden = hiddenIds(); return S.items.filter((i) => !i.project_id || !hidden.has(i.project_id)); };
   const itemsOf = (projectId, kind) => S.items.filter((i) => i.project_id === projectId && (!kind || i.kind === kind)).sort(sortByKey);
   const groupsOf = (projectId) => S.groups.filter((g) => g.project_id === projectId).sort(sortByKey);
   const groupById = (id) => S.groups.find((g) => g.id === id);

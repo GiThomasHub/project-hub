@@ -52,13 +52,13 @@ export function modal(title, build, { small = false } = {}) {
   return close;
 }
 
-export function confirmDialog(text, okLabel = 'Löschen') {
+export function confirmDialog(text, okLabel = 'Löschen', danger = true) {
   return new Promise((resolve) => {
     let done = false;
     const close = modal('Bestätigen', (body, closeFn) => {
       body.append(h('p', null, text), h('div', { class: 'row end' },
         h('button', { onclick: () => { done = true; closeFn(); resolve(false); } }, 'Abbrechen'),
-        h('button', { class: 'primary danger', onclick: () => { done = true; closeFn(); resolve(true); } }, okLabel)));
+        h('button', { class: `primary${danger ? ' danger' : ''}`, onclick: () => { done = true; closeFn(); resolve(true); } }, okLabel)));
     });
     void close; void done;
   });

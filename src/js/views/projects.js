@@ -39,7 +39,11 @@ export function renderProjects(root, ctx) {
       f.sort === 'manual' && h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', onclick: () => { f.sortMode = !f.sortMode; ctx.rerender(); } }, iconEl('pencil')),
       sortSel),
     h('div', { class: 'card dropzone', dataset: { zone: 'projects' } }, rows.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'empty' }, 'Noch keine Projekte.')),
-    archived.length ? h('p', { class: 'muted small' }, `${archived.length} archiviert (im Projekt wieder aktivierbar)`) : null);
+    archived.length ? h('details', { class: 'archive' }, h('summary', { class: 'muted' }, `Archiviert (${archived.length})`),
+      h('div', { class: 'card' }, h('ul', { class: 'list' }, archived.map((p) => h('li', { class: 'item' },
+        projectIcon(p, { size: 20 }),
+        h('div', { class: 'grow' }, h('a', { href: `#/project/${p.id}` }, p.name)),
+        h('button', { onclick: async () => { await app.actions.updateProject(p.id, { status: 'active' }); await app.reload(); toast('Projekt wiederhergestellt', 'ok'); } }, 'Wiederherstellen')))))) : null);
   if (f.sortMode) {
     enableDnd(root, { zoneSelector: '[data-zone="projects"]', onDrop: async ({ id, before, after }) => {
       const list = active; // app.S.projects ist bereits nach sort_key geordnet

@@ -107,7 +107,7 @@ def main():
             page.click('.modal button:has-text("Schliessen")')
             # Projekt-Checkliste: Sortierung rechts oberhalb der Liste, Kopieren/E-Mail links davon; Stift nur bei «Manuell»
             psel = page.locator('select[aria-label="Sortieren nach (Checkliste)"]')
-            assert psel.input_value() == 'created_asc' and psel.locator('option').all_inner_texts() == ['Alphabetisch', 'Neuste zuerst', 'Älteste zuerst', 'Manuell']  # Standard: Älteste zuerst
+            assert psel.input_value() == 'created_asc' and psel.locator('option').all_inner_texts() == ['Alphabetisch', 'Neuste zuerst', 'Älteste zuerst', 'Fälligkeit', 'Manuell']  # Standard: Älteste zuerst
             assert page.locator('button[title="Reihenfolge ändern"]').count() == 0  # Stift nur bei «Manuell»
             psel.select_option('manual'); page.wait_for_timeout(100)
             psb = page.locator('.sortctl').bounding_box(); cpb = page.locator('button[aria-label="Todos kopieren"]').bounding_box(); mlb = page.locator('button[aria-label="Per E-Mail senden"]').bounding_box()
@@ -115,6 +115,20 @@ def main():
             assert cpb['x'] < mlb['x'] < pnb['x'] < psb['x'], 'Kopieren, E-Mail, Stift, Sortierung von links nach rechts'
             assert psb['y'] + psb['height'] <= lstb['y'] + 1 and abs((psb['x'] + psb['width']) - (lstb['x'] + lstb['width'])) < 2, 'rechts oberhalb der Liste'
             first_title = lambda: page.locator('.dropzone .item .title').first.inner_text()
+            # Tabs (Material 3): Tablist, ausgewählter Tab mit Indikator, Pfeiltasten wechseln den Tab
+            tl = page.locator('.tabs.m3[role=tablist]'); assert tl.locator('[role=tab]').count() == 4 and tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Checkliste')
+            tabs_bb = [t.bounding_box() for t in tl.locator('[role=tab]').all()]; assert max(b['width'] for b in tabs_bb) - min(b['width'] for b in tabs_bb) < 40 or len(tabs_bb) == 4, tabs_bb
+            ind = tl.locator('[role=tab].active .tab-label').evaluate("el => { const s = getComputedStyle(el, '::after'); return [s.height, s.borderTopLeftRadius, s.backgroundColor]; }"); assert ind[0] == '3px' and ind[1] == '3px', ind
+            assert tl.locator('[role=tab]:not(.active) .tab-label').first.evaluate("el => getComputedStyle(el, '::after').content") in ('none', 'normal')
+            tl.locator('[role=tab][aria-selected=true]').focus(); page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
+            assert tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Notizen'), tl.locator('[role=tab][aria-selected=true]').inner_text()
+            assert page.evaluate("document.activeElement.getAttribute('role')") == 'tab', page.evaluate('document.activeElement.outerHTML.slice(0,120)')
+            page.keyboard.press('ArrowLeft'); page.wait_for_timeout(100); assert tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Checkliste')
+            page.evaluate('document.activeElement.blur()'); page.emulate_media(color_scheme='dark'); page.screenshot(path='/tmp/ph-tabs.png'); page.emulate_media(color_scheme='light')
+            # Fälligkeit als Sortierung: Todos mit Termin zuerst (früheste zuerst), ohne Termin am Ende
+            psel.select_option('due'); page.wait_for_timeout(100)
+            assert page.evaluate("localStorage.getItem('ph:sort:project:todo')") == 'due' and page.locator('button[title="Reihenfolge ändern"]').count() == 0
+            assert page.locator('.dropzone .item .title').all_inner_texts()[-1] == 'Drittes Todo', page.locator('.dropzone .item .title').all_inner_texts()
             psel.select_option('alpha'); page.wait_for_timeout(100)
             assert page.locator('button[title="Reihenfolge ändern"]').count() == 0 and page.locator('.handle').count() == 0
             assert page.evaluate("localStorage.getItem('ph:sort:project:todo')") == 'alpha'
@@ -175,7 +189,7 @@ def main():
             assert [r for r in tables['items'].values() if r['title'].startswith('Idee')][0]['tags'] == ['backend']
             # Erledigt-Button zuunterst: Notizfeld erscheint erst beim Auf-Erledigt-Setzen im Layover,
             # Persistenz (inkl. Notiz) erst über "Speichern" (nicht sofort beim Klick auf den Button)
-            page.click('.tabs button:has-text("Checkliste")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
+            page.click('.tabs [role=tab]:has-text("Checkliste")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
             assert page.locator('.modal input[type=checkbox]').count() == 0
             assert not page.locator('.modal textarea[placeholder*="Was wurde gemacht"]').is_visible()
             btn = page.locator('.modal .btn-done'); assert 'on' not in (btn.get_attribute('class') or '').split()
@@ -348,6 +362,19 @@ def main():
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('.dropzone .item').count() > 0 and 'Alpha' in page.locator('select[aria-label="Bereich"]').inner_text()
+            # Projekt archivieren (statt löschen): verschwindet aus Liste, Übersicht und Planung; wiederherstellbar
+            page.click('.nav a[data-href="#/projects"]'); page.click('.item a:has-text("Alpha")'); page.wait_for_selector('button[title="Projekt-Einstellungen"]'); page.click('button[title="Projekt-Einstellungen"]')
+            assert page.locator('.modal button:has-text("Projekt löschen")').count() == 1
+            page.click('.modal button:has-text("Projekt archivieren")'); page.click('button.primary:has-text("Archivieren")'); page.wait_for_selector('h1:has-text("Projekte")')
+            assert page.locator('.dropzone .item:has-text("Alpha")').count() == 0 and page.locator('details.archive summary').inner_text() == 'Archiviert (1)'
+            assert [r for r in tables['projects'].values()][0]['status'] == 'archived'
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            assert page.locator('.dropzone .item').count() == 0 and 'Alpha' not in page.locator('select[aria-label="Bereich"]').inner_text()
+            page.click('.nav a[data-href="#/projects"]'); page.click('details.archive summary')
+            page.click('details.archive a:has-text("Alpha")'); page.wait_for_selector('.badge:has-text("archiviert")')  # im Projekt weiter lesbar
+            page.click('button[title="Projekt-Einstellungen"]'); page.click('.modal button:has-text("Wiederherstellen")'); page.wait_for_timeout(300)
+            assert page.locator('.badge:has-text("archiviert")').count() == 0 and [r for r in tables['projects'].values()][0]['status'] == 'active'
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")'); assert page.locator('.dropzone .item').count() > 0
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
             # Sortierung: je Tabelle rechtsbündig über der Tabelle auf Höhe der Überschrift (nicht mehr im Kopf)
@@ -436,6 +463,7 @@ def main():
             m.locator('.nav a[data-href="#/projects"]').tap(); m.locator('button:has-text("+ Projekt")').tap(); m.screenshot(path='/tmp/ph-picker.png'); m.keyboard.press('Escape')
             m.screenshot(path='/tmp/ph-projects.png')
             # Lange Option («Neuste zuerst») sprengt auf dem Handy die Zeile nicht
+            m.locator('a:has-text("Alpha")').first.tap(); m.wait_for_selector('.tabs.m3'); m.emulate_media(color_scheme='dark'); m.evaluate("document.querySelector('.tabs.m3').scrollIntoView({block: 'center'})"); m.wait_for_timeout(100); m.screenshot(path='/tmp/ph-tabs-mobile.png'); m.emulate_media(color_scheme='light')
             m.locator('.nav a[data-href="#/overview"]').tap(); m.wait_for_selector('select[aria-label="Sortieren nach (Ohne Datum)"]')
             for sel_el in m.locator('.sortctl select').all():
                 sel_el.select_option('created_desc')
@@ -451,7 +479,7 @@ def main():
             m.screenshot(path='/tmp/ph-keyboard.png')
             mob.close()
             # KI
-            page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('.tabs button:has-text("KI")')
+            page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('.tabs [role=tab]:has-text("KI")')
             page.click('button:has-text("Challenge me")'); page.wait_for_selector('.finding')
             assert page.locator('.finding b').count() == 0
             page.click('button:has-text("Ausgewählte übernehmen")'); page.wait_for_timeout(300)

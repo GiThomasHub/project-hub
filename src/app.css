@@ -124,6 +124,19 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .card > p, .modal-body > p, .view > p { margin: 0; } /* Abstand kommt vom gap des Containers, kein doppelter Abstand */
 .tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
 .tabs button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+/* Material 3 Primary Tabs: gleich breite Tabs, Indikator (3 px, oben abgerundet) unter der Beschriftung, Trennlinie darunter */
+.tabs.m3 { gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: 0; }
+.tabs.m3::-webkit-scrollbar { display: none; }
+.tabs.m3 .tab { flex: 1 1 0; min-width: max-content; min-height: 48px; padding: 0 16px; background: transparent; border: 0; border-radius: 0; color: var(--muted); font-size: .875rem; font-weight: 500; letter-spacing: .01em; white-space: nowrap; }
+@media (max-width: 480px) { .tabs.m3 .tab { padding: 0 10px; } }
+@media (max-width: 360px) { .tabs.m3 .tab { padding: 0 6px; } } /* schmal: Tabs rücken zusammen, sonst scrollt die Leiste */
+.tabs.m3 .tab:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.tabs.m3 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px 8px 0 0; }
+.tabs.m3 .tab.active { background: transparent; color: var(--accent); }
+.tabs.m3 .tab.active:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.tabs.m3 .tab-label { position: relative; display: inline-block; padding: 14px 0; line-height: 20px; }
+.tabs.m3 .tab.active .tab-label::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+details.archive { margin-top: 12px; }
 .empty { color: var(--muted); padding: 14px 6px; }
 
 /* Planer */
