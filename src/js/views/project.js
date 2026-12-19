@@ -1,4 +1,4 @@
-import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl } from '../ui.js';
+import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl, tabList } from '../ui.js';
 import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
@@ -39,16 +39,7 @@ export function renderProject(root, ctx, id) {
   const notes = sortItems(byTag(allNotes, tf.tag), sortOf('note'));
   const dragOn = (kind) => sf.on && sortOf(kind) === 'manual';
 
-  // Tabs nach Material 3 (Primary Tabs): Beschriftung, Indikator unter dem aktiven Tab, Trennlinie; Pfeiltasten wechseln den Tab.
-  const TABS = [['todos', `Checkliste (${open.length})`], ['notes', `Notizen (${notes.length})`], ['files', 'Dateien'], ['ai', 'KI']];
-  const selectTab = (k, focus) => { f[id] = k; f.focusTab = !!focus; ctx.rerender(); };
-  const tabBtn = ([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), tabindex: tab === k ? '0' : '-1', class: `tab${tab === k ? ' active' : ''}`, onclick: () => selectTab(k) }, h('span', { class: 'tab-label' }, label));
-  const onTabKey = (e) => {
-    const i = TABS.findIndex(([k]) => k === tab); let n = null;
-    if (e.key === 'ArrowRight') n = (i + 1) % TABS.length; else if (e.key === 'ArrowLeft') n = (i - 1 + TABS.length) % TABS.length;
-    else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = TABS.length - 1;
-    if (n !== null) { e.preventDefault(); selectTab(TABS[n][0], true); }
-  };
+  const tabItems = [['todos', `Checkliste (${open.length})`], ['notes', `Notizen (${notes.length})`], ['files', 'Dateien'], ['ai', 'KI']];
   const head = h('div', { class: 'row between' },
     h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name), p.status === 'archived' && h('span', { class: 'badge' }, 'archiviert')),
     h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, iconEl('gear')));
@@ -81,12 +72,10 @@ export function renderProject(root, ctx, id) {
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
     p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f),
-    h('div', { class: 'tabs m3', role: 'tablist', 'aria-label': 'Projektbereiche', onkeydown: onTabKey }, TABS.map(tabBtn)),
+    tabList({ label: 'Projektbereiche', items: tabItems, active: tab, onSelect: (k) => { f[id] = k; ctx.rerender(); } }),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
-  // Fokus nach Tastaturwechsel: die Ansicht wird erst nach dem Zeichnen eingehängt, daher im Microtask
-  if (f.focusTab) { f.focusTab = false; queueMicrotask(() => document.querySelector('.tabs.m3 [role="tab"][aria-selected="true"]')?.focus()); }
   if ((tab === 'todos' || tab === 'notes') && dragOn(tab === 'todos' ? 'todo' : 'note')) {
     enableDnd(root, { zoneSelector: '[data-zone="open"]', onDrop: ({ id: iid, before, after }) => app.actions.moveItem(iid, { list: tab === 'todos' ? open : notes, before, after }) });
   }

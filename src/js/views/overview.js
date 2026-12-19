@@ -1,4 +1,4 @@
-import { h, mount, colorClass, sortControl } from '../ui.js';
+import { h, mount, colorClass, sortControl, tabList } from '../ui.js';
 import { itemRow, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { dueBucket, startOfDay, sortByKey, getPref, setPref } from '../util.js';
@@ -26,13 +26,12 @@ export function renderOverview(root, ctx, route) {
     if (table === 'none' && v !== 'manual') f.sortMode = false;
     ctx.rerender();
   } });
-  const tab = (k, label) => h('button', { class: f.kind === k ? 'active' : '', onclick: () => { f.kind = k; ctx.rerender(); } }, label);
 
   const inScope = (i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope);
   const scoped = app.visibleItems().filter(inScope).filter((i) => i.kind === f.kind);
   const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), scopeSel),
-    h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
+    tabList({ label: 'Übersichtsbereiche', items: [['todo', 'Todos'], ['note', 'Notizen']], active: f.kind, onSelect: (k) => { f.kind = k; ctx.rerender(); } }),
     tagBar(ctx, scoped, f)];
 
   if (f.kind === 'note') {

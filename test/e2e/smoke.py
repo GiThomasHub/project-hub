@@ -153,7 +153,7 @@ def main():
             assert page.locator('.item:has-text("Drittes Todo")').count() == 0
             page.click('.toast .undo'); page.wait_for_selector('.item:has-text("Drittes Todo")')
             # Notiz-Tab: XSS wird als Text gezeigt, nicht ausgeführt
-            page.click('button:has-text("Notizen")'); page.wait_for_selector('.item:has-text("Idee")')
+            page.click('.tabs [role=tab]:has-text("Notizen")'); page.wait_for_selector('.item:has-text("Idee")')
             assert page.evaluate('window.__xss') is None
             nsel = page.locator('select[aria-label="Sortieren nach (Notizen)"]')
             assert nsel.input_value() == 'created_asc' and nsel.locator('option').all_inner_texts()[-2:] == ['Zuletzt geändert', 'Manuell'], nsel.input_value()
@@ -375,6 +375,13 @@ def main():
             page.click('button[title="Projekt-Einstellungen"]'); page.click('.modal button:has-text("Wiederherstellen")'); page.wait_for_timeout(300)
             assert page.locator('.badge:has-text("archiviert")').count() == 0 and [r for r in tables['projects'].values()][0]['status'] == 'active'
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")'); assert page.locator('.dropzone .item').count() > 0
+            # Übersicht: «Todos»/«Notizen» als Tabs (wie im Projekt), Pfeiltasten wechseln und behalten den Fokus
+            otl = page.locator('.tabs.m3[aria-label="Übersichtsbereiche"]'); assert otl.locator('[role=tab]').count() == 2 and otl.locator('[role=tab][aria-selected=true]').inner_text() == 'Todos'
+            page.evaluate('document.activeElement.blur()'); page.emulate_media(color_scheme='dark'); page.screenshot(path='/tmp/ph-overview-tabs.png'); page.emulate_media(color_scheme='light')
+            otl.locator('[role=tab][aria-selected=true]').focus(); page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
+            assert otl.locator('[role=tab][aria-selected=true]').inner_text() == 'Notizen' and page.locator('h1').first.inner_text() == 'Notizen' and page.evaluate("document.activeElement.getAttribute('role')") == 'tab'
+            page.keyboard.press('ArrowLeft'); page.wait_for_timeout(100); assert page.locator('h1').first.inner_text() == 'Übersicht'
+            page.evaluate('document.activeElement.blur()')
             # Übersicht über Titel-Link
             page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
             # Sortierung: je Tabelle rechtsbündig über der Tabelle auf Höhe der Überschrift (nicht mehr im Kopf)
