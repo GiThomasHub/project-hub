@@ -52,13 +52,13 @@ export function modal(title, build, { small = false } = {}) {
   return close;
 }
 
-export function confirmDialog(text, okLabel = 'Löschen') {
+export function confirmDialog(text, okLabel = 'Löschen', danger = true) {
   return new Promise((resolve) => {
     let done = false;
     const close = modal('Bestätigen', (body, closeFn) => {
       body.append(h('p', null, text), h('div', { class: 'row end' },
         h('button', { onclick: () => { done = true; closeFn(); resolve(false); } }, 'Abbrechen'),
-        h('button', { class: 'primary danger', onclick: () => { done = true; closeFn(); resolve(true); } }, okLabel)));
+        h('button', { class: `primary${danger ? ' danger' : ''}`, onclick: () => { done = true; closeFn(); resolve(true); } }, okLabel)));
     });
     void close; void done;
   });
@@ -100,4 +100,20 @@ export function autoGrow(el) {
   const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; };
   el.addEventListener('input', fit);
   return fit;
+}
+
+// Tabs nach Material 3 (Primary Tabs). items: [[key, Beschriftung], …]; onSelect(key) zeichnet die Ansicht neu.
+// Pfeiltasten/Pos1/Ende wechseln den Tab und behalten den Fokus (die Ansicht wird neu gezeichnet, daher Fokus im Microtask setzen).
+export function tabList({ label, items, active, onSelect }) {
+  const i = items.findIndex(([k]) => k === active);
+  const onKey = (e) => {
+    let n = null;
+    if (e.key === 'ArrowRight') n = (i + 1) % items.length; else if (e.key === 'ArrowLeft') n = (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = items.length - 1;
+    if (n === null) return;
+    e.preventDefault(); onSelect(items[n][0]);
+    queueMicrotask(() => document.querySelector(`.tabs.m3[aria-label="${label}"] [role="tab"][aria-selected="true"]`)?.focus());
+  };
+  return h('div', { class: 'tabs m3', role: 'tablist', 'aria-label': label, onkeydown: onKey },
+    items.map(([k, text]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(active === k), tabindex: active === k ? '0' : '-1', class: `tab${active === k ? ' active' : ''}`, onclick: () => onSelect(k) }, h('span', { class: 'tab-label' }, text))));
 }

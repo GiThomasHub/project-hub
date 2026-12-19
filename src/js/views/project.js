@@ -1,4 +1,4 @@
-import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl } from '../ui.js';
+import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl, tabList } from '../ui.js';
 import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
@@ -39,9 +39,9 @@ export function renderProject(root, ctx, id) {
   const notes = sortItems(byTag(allNotes, tf.tag), sortOf('note'));
   const dragOn = (kind) => sf.on && sortOf(kind) === 'manual';
 
-  const tabBtn = (k, label) => h('button', { class: tab === k ? 'active' : '', onclick: () => { f[id] = k; ctx.rerender(); } }, label);
+  const tabItems = [['todos', `Checkliste (${open.length})`], ['notes', `Notizen (${notes.length})`], ['files', 'Dateien'], ['ai', 'KI']];
   const head = h('div', { class: 'row between' },
-    h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name)),
+    h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name), p.status === 'archived' && h('span', { class: 'badge' }, 'archiviert')),
     h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, iconEl('gear')));
 
   // Rechts oberhalb der Liste: links Kopieren / E-Mail / todo.md, ganz rechts (Stift nur bei "Manuell") die Sortierung.
@@ -72,7 +72,7 @@ export function renderProject(root, ctx, id) {
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
     p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f),
-    h('div', { class: 'tabs' }, tabBtn('todos', `Checkliste (${open.length})`), tabBtn('notes', `Notizen (${notes.length})`), tabBtn('files', 'Dateien'), tabBtn('ai', 'KI')),
+    tabList({ label: 'Projektbereiche', items: tabItems, active: tab, onSelect: (k) => { f[id] = k; ctx.rerender(); } }),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
@@ -208,7 +208,12 @@ function projectSettings(ctx, p) {
       h('label', { class: 'row' }, showLinks, 'Links, Repo und Ordner anzeigen'),
       h('label', { class: 'row' }, showProgress, 'Aktueller Stand anzeigen'),
       h('label', { class: 'row' }, secret, 'Geheimes Projekt: Todos und Notizen nur hier im Projekt zeigen, nicht in Übersicht und Planung'),
-      h('div', { class: 'row between' }, h('button', { class: 'danger', onclick: async () => { if (await confirmDialog('Projekt samt allen Einträgen löschen?')) { await app.actions.deleteProject(p.id); close(); location.hash = '#/projects'; } } }, 'Projekt löschen'),
+      h('div', { class: 'row between' }, h('div', { class: 'row' },
+        // Archivieren behält alles (Projekt verschwindet nur aus Liste, Übersicht und Planung); Löschen ist endgültig
+        p.status === 'archived'
+          ? h('button', { onclick: async () => { await app.actions.updateProject(p.id, { status: 'active' }); await app.reload(); close(); toast('Projekt wiederhergestellt', 'ok'); } }, 'Wiederherstellen')
+          : h('button', { onclick: async () => { if (await confirmDialog('Projekt archivieren? Es verschwindet aus Projekten, Übersicht und Planung. Alle Einträge bleiben erhalten; unter «Projekte» → «Archiviert» lässt es sich jederzeit wiederherstellen.', 'Archivieren', false)) { await app.actions.updateProject(p.id, { status: 'archived' }); await app.reload(); close(); location.hash = '#/projects'; toast('Projekt archiviert', 'ok'); } } }, 'Projekt archivieren'),
+        h('button', { class: 'danger', onclick: async () => { if (await confirmDialog('Projekt samt allen Einträgen endgültig löschen? Das lässt sich nicht rückgängig machen. Zum Behalten stattdessen archivieren.')) { await app.actions.deleteProject(p.id); close(); location.hash = '#/projects'; } } }, 'Projekt löschen')),
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: async () => {
           if (!name.value.trim()) return toast('Name fehlt', 'error');
           if (repo.value.trim() && !isRepoName(repo.value.trim())) return toast('Repo-Format: owner/name', 'error');

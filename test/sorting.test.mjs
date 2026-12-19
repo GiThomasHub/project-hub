@@ -58,9 +58,9 @@ test('Gespeicherte Auswahl "created" gilt weiter als "Neuste zuerst"', () => {
   } finally { delete globalThis.localStorage; }
 });
 
-test('Sortieroptionen im Projekt: Todos ohne, Notizen mit "Zuletzt geändert"; Manuell zuletzt', () => {
+test('Sortieroptionen im Projekt: Todos mit "Fälligkeit", Notizen mit "Zuletzt geändert"; Manuell zuletzt', () => {
   const keys = (k) => projectItemSortOptions(k).map(([x]) => x);
-  assert.deepEqual(keys('todo'), ['alpha', 'created_desc', 'created_asc', 'manual']);
+  assert.deepEqual(keys('todo'), ['alpha', 'created_desc', 'created_asc', 'due', 'manual']);
   assert.deepEqual(keys('note'), ['alpha', 'created_desc', 'created_asc', 'updated', 'manual']);
 });
 

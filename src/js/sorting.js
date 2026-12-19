@@ -16,9 +16,9 @@ export const SORT_ALIASES = { created: 'created_desc' };
 export function itemSortOptions(table) {
   return [...ITEM_SORT_BASE, table === 'none' ? ['manual', 'Manuell'] : table === 'notes' ? ['updated', 'Zuletzt geändert'] : ['due', 'Fälligkeit']];
 }
-// Sortierung innerhalb eines Projekts (Checkliste bzw. Notizen): kein "Projekt", dafür bei Notizen "Zuletzt geändert".
+// Sortierung innerhalb eines Projekts (Checkliste bzw. Notizen): kein "Projekt"; Todos zusätzlich "Fälligkeit", Notizen "Zuletzt geändert".
 export function projectItemSortOptions(kind) {
-  return [['alpha', 'Alphabetisch'], ...CREATED_SORTS, ...(kind === 'note' ? [['updated', 'Zuletzt geändert']] : []), ['manual', 'Manuell']];
+  return [['alpha', 'Alphabetisch'], ...CREATED_SORTS, ...(kind === 'note' ? [['updated', 'Zuletzt geändert']] : [['due', 'Fälligkeit']]), ['manual', 'Manuell']];
 }
 export const PROJECT_SORTS = [['open', 'Anzahl offen'], ['alpha', 'Alphabetisch'], ['icon', 'Projekt-Art (Symbol)'], ['manual', 'Manuell']];
 export const ITEM_SORT_KEYS = ITEM_SORTS.map(([k]) => k);

@@ -1,4 +1,4 @@
-import { h, mount, colorClass, sortControl } from '../ui.js';
+import { h, mount, colorClass, sortControl, tabList } from '../ui.js';
 import { itemRow, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { dueBucket, startOfDay, sortByKey, getPref, setPref } from '../util.js';
@@ -8,8 +8,8 @@ import { enableDnd } from '../dnd.js';
 export function renderOverview(root, ctx, route) {
   const { app } = ctx;
   const f = ctx.filters.overview ||= { scope: 'all', kind: 'todo', showDone: false, sortMode: false, sorts: {} };
-  // Geheime Projekte erscheinen weder in der Auswahl noch mit ihren Einträgen (nur im Projekt selbst)
-  const shown = app.S.projects.filter((p) => !p.is_secret);
+  // Geheime und archivierte Projekte erscheinen weder in der Auswahl noch mit ihren Einträgen (nur im Projekt selbst)
+  const shown = app.S.projects.filter((p) => !p.is_secret && p.status !== 'archived');
   if (f.scope !== 'all' && f.scope !== 'private' && !shown.some((p) => p.id === f.scope)) f.scope = 'all';
   const scopeSel = h('select', { class: 'compact', 'aria-label': 'Bereich', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
     h('option', { value: 'all' }, 'Alle'), h('option', { value: 'private' }, 'Privat (ohne Projekt)'),
@@ -26,13 +26,12 @@ export function renderOverview(root, ctx, route) {
     if (table === 'none' && v !== 'manual') f.sortMode = false;
     ctx.rerender();
   } });
-  const tab = (k, label) => h('button', { class: f.kind === k ? 'active' : '', onclick: () => { f.kind = k; ctx.rerender(); } }, label);
 
   const inScope = (i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope);
   const scoped = app.visibleItems().filter(inScope).filter((i) => i.kind === f.kind);
   const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), scopeSel),
-    h('div', { class: 'tabs' }, tab('todo', 'Todos'), tab('note', 'Notizen')),
+    tabList({ label: 'Übersichtsbereiche', items: [['todo', 'Todos'], ['note', 'Notizen']], active: f.kind, onSelect: (k) => { f.kind = k; ctx.rerender(); } }),
     tagBar(ctx, scoped, f)];
 
   if (f.kind === 'note') {

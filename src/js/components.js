@@ -112,7 +112,7 @@ export function openItemEditor(ctx, id) {
     const showPreview = () => modal('Vorschau', (b) => b.append(text.value.trim() ? mdBox(text.value) : h('p', { class: 'muted' }, 'Kein Text.')));
     const kind = h('select', null, h('option', { value: 'todo' }, 'Todo'), h('option', { value: 'note' }, 'Notiz'));
     kind.value = it.kind;
-    const proj = h('select', null, h('option', { value: '' }, 'Privat (kein Projekt)'), app.S.projects.map((p) => h('option', { value: p.id }, p.name)));
+    const proj = h('select', null, h('option', { value: '' }, 'Privat (kein Projekt)'), app.S.projects.filter((p) => p.status !== 'archived' || p.id === it.project_id).map((p) => h('option', { value: p.id }, p.name)));
     proj.value = it.project_id || '';
     // Gruppe: nur relevant innerhalb eines Projekts, Liste hängt vom gewählten Projekt ab.
     const group = h('select', { 'aria-label': 'Gruppe' });
