@@ -23,7 +23,8 @@ export function timelineCard(ctx, p) {
           h('button', { type: 'button', class: 'tl-title', onclick: () => goalDialog(ctx, p, { goal: g }) }, g.title),
           STATUS_LABEL[n.status] && h('span', { class: `badge ${n.status === 'overdue' ? 'overdue' : n.status === 'today' ? 'today' : ''}` }, STATUS_LABEL[n.status])),
         n.total > 0 && h('div', { class: 'tl-progress' }, h('progress', { max: String(n.total), value: String(n.done), 'aria-label': 'Fortschritt der Todos' }), h('span', { class: 'muted small' }, `${n.done}/${n.total} Todos`)),
-        !showSubs && n.subCount > 0 && h('div', { class: 'muted small' }, `${n.subCount} Subziel${n.subCount === 1 ? '' : 'e'}`)));
+        !showSubs && n.subCount > 0 && h('div', { class: 'muted small' }, `${n.subCount} Subziel${n.subCount === 1 ? '' : 'e'} ausgeblendet`),
+        n.level === 0 && showSubs && n.subCount === 0 && h('button', { type: 'button', class: 'link small', onclick: () => goalDialog(ctx, p, { parent: g }) }, '+ Subziel')));
   };
   return h('div', { class: 'card timeline' },
     h('div', { class: 'card-head' }, h('h3', null, 'Timeline'), h('div', { class: 'row' }, subsToggle,

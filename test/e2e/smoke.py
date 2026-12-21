@@ -378,6 +378,7 @@ def main():
             page.locator('.tl-item:has-text("Doku") .tl-dot').click(); page.wait_for_timeout(300)
             assert doku['done'] is True or tables['project_goals'][doku['id']]['done'] is True
             page.emulate_media(color_scheme='dark'); page.locator('.card.timeline').screenshot(path='/tmp/ph-timeline.png'); page.emulate_media(color_scheme='light')
+            assert page.locator('.tl-item.tl-l0:has-text("Beta") button:has-text("+ Subziel")').count() == 0  # Beta hat bereits ein Subziel
             assert len(tables['project_goals']) == 2, tables['project_goals']
             page.reload(); page.wait_for_selector('.card.timeline')
             assert page.locator('.show-row label:has-text("Timeline") input').is_checked(), 'Timeline-Anzeige bleibt gespeichert'
