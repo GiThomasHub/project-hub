@@ -1,5 +1,5 @@
 // Reine Sortierlogik für Übersicht und Projekte (testbar, ohne DOM).
-import { sortByKey } from './util.js';
+import { sortByKey, dueHasTime, dayKey } from './util.js';
 import { PROJECT_ICONS, projectIconKey } from './icons.js';
 
 const collator = new Intl.Collator('de-CH', { sensitivity: 'base', numeric: true });
@@ -29,8 +29,17 @@ const createdOf = (i) => i.created_at || i.updated_at || '';
 export const newestFirst = (a, b) => (createdOf(a) < createdOf(b) ? 1 : createdOf(a) > createdOf(b) ? -1 : 0);
 export const oldestFirst = (a, b) => newestFirst(b, a);
 
-// Fälligkeit aufsteigend, bei Gleichstand nach Reihenfolge
-export const byDue = (a, b) => (a.due_at < b.due_at ? -1 : a.due_at > b.due_at ? 1 : sortByKey(a, b));
+// Fälligkeit aufsteigend nach Tag; am selben Tag zuerst mit Uhrzeit (nach Zeit), dann ohne; ohne Termin zuletzt; sonst nach Reihenfolge.
+// (Nur ISO-Zeitpunkte vergleichen reicht nicht: Termine ohne Uhrzeit liegen als lokale Mitternacht vor und würden vor Terminen mit Zeit am selben Tag stehen.)
+export function byDue(a, b) {
+  if (!a.due_at !== !b.due_at) return a.due_at ? -1 : 1;
+  if (!a.due_at) return sortByKey(a, b);
+  const da = dayKey(new Date(a.due_at)); const db = dayKey(new Date(b.due_at));
+  if (da !== db) return da < db ? -1 : 1;
+  const ta = dueHasTime(a); const tb = dueHasTime(b);
+  if (ta !== tb) return ta ? -1 : 1;
+  return (ta && a.due_at !== b.due_at ? (a.due_at < b.due_at ? -1 : 1) : 0) || sortByKey(a, b);
+}
 
 // Einträge: 'project' = nach Projektname (privat zuletzt), darin neueste zuoberst;
 // 'alpha' = nach Titel; 'created_desc' = neueste zuoberst; 'created_asc' = älteste zuoberst; 'due' = nach Fälligkeit; 'updated' = zuletzt geändert; 'manual' = sort_key.

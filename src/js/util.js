@@ -40,6 +40,11 @@ export function formatDate(iso) {
   return Number.isNaN(d.getTime()) ? '' : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
 
+// Uhrzeit 00:00 gilt als "keine Uhrzeit": Termine ohne Zeit liegen als lokale Mitternacht vor, und eine versehentlich
+// als 00:00 gespeicherte Zeit (frühere Fassung) soll nicht angezeigt oder mitsortiert werden.
+export function isMidnight(iso) { const d = new Date(iso); return d.getHours() === 0 && d.getMinutes() === 0; }
+export const dueHasTime = (it) => !!it.due_has_time && !!it.due_at && !isMidnight(it.due_at);
+
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 export function formatDue(iso, hasTime, now = new Date()) {
   if (!iso) return '';
@@ -51,7 +56,7 @@ export function formatDue(iso, hasTime, now = new Date()) {
   else if (diff === -1) label = 'Gestern';
   else if (diff > 1 && diff < 7) label = WD[d.getDay()];
   else label = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear() === now.getFullYear() ? '' : d.getFullYear()}`;
-  return hasTime ? `${label} ${pad(d.getHours())}:${pad(d.getMinutes())}` : label;
+  return hasTime && !isMidnight(iso) ? `${label} ${pad(d.getHours())}:${pad(d.getMinutes())}` : label;
 }
 
 // 'overdue' | 'today' | 'soon' (<7 Tage) | 'later' | 'none'

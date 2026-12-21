@@ -1,5 +1,5 @@
 // Reine Logik der Planung (testbar): Tage und Zuordnung der Todos zu Tagen.
-import { addDays, startOfDay, dayKey, sortByKey } from './util.js';
+import { addDays, startOfDay, dayKey, sortByKey, dueHasTime } from './util.js';
 
 export function buildDays(now, start, count) {
   const first = addDays(startOfDay(now), start);
@@ -10,8 +10,8 @@ export function dueKey(it) { return it.due_at ? dayKey(new Date(it.due_at)) : nu
 
 // Reihenfolge im Tag: Einträge mit Uhrzeit nach Zeit, danach ohne Uhrzeit nach sort_key
 export function sortDay(items) {
-  const timed = items.filter((i) => i.due_has_time).sort((a, b) => (a.due_at < b.due_at ? -1 : a.due_at > b.due_at ? 1 : 0));
-  return [...timed, ...items.filter((i) => !i.due_has_time).sort(sortByKey)];
+  const timed = items.filter((i) => dueHasTime(i)).sort((a, b) => (a.due_at < b.due_at ? -1 : a.due_at > b.due_at ? 1 : 0));
+  return [...timed, ...items.filter((i) => !dueHasTime(i)).sort(sortByKey)];
 }
 
 export function groupPlan(todos, now, days) {

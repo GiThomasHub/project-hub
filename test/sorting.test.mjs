@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortItems, sortProjects, byDue, itemSortOptions, projectItemSortOptions, SORT_ALIASES, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
-import { formatDate, getPref } from '../src/js/util.js';
+import { formatDate, getPref, dueHasTime, formatDue } from '../src/js/util.js';
 
 const projects = [
   { id: 'p1', name: 'Zebra', icon: 'cart', sort_key: 'a1' },
@@ -108,4 +108,18 @@ test('Sortierung nach Fälligkeit und zuletzt geändert', () => {
   const l = [{ id: 'a', due_at: '2026-12-03', updated_at: '2026-12-01', sort_key: 'a' }, { id: 'b', due_at: '2026-12-01', updated_at: '2026-12-09', sort_key: 'b' }];
   assert.deepEqual(ids(sortItems(l, 'due', byId)), ['b', 'a']);
   assert.deepEqual(ids(sortItems(l, 'updated', byId)), ['b', 'a']);
+});
+
+test('Fälligkeit: Tag vor Uhrzeit; am selben Tag mit Uhrzeit zuerst; ohne Termin zuletzt', () => {
+  const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).toISOString();
+  const mk = (id, due_at, due_has_time = false) => ({ id, title: id, sort_key: id, due_at, due_has_time });
+  const list = [mk('keiner', null), mk('morgen', at(22)), mk('heute-datum', at(21)), mk('heute-10', at(21, 10), true), mk('heute-08', at(21, 8), true), mk('mi', at(23, 9), true)];
+  assert.deepEqual(ids(sortItems(list, 'due', () => null)), ['heute-08', 'heute-10', 'heute-datum', 'morgen', 'mi', 'keiner']);
+});
+
+test('Uhrzeit 00:00 gilt als keine Uhrzeit', () => {
+  const mid = new Date(2026, 11, 21).toISOString();
+  assert.equal(dueHasTime({ due_at: mid, due_has_time: true }), false);
+  assert.equal(dueHasTime({ due_at: new Date(2026, 11, 21, 9, 30).toISOString(), due_has_time: true }), true);
+  assert.ok(!formatDue(mid, true, new Date(2026, 11, 21)).includes('00:00'));
 });

@@ -189,7 +189,20 @@ def main():
             assert [r for r in tables['items'].values() if r['title'].startswith('Idee')][0]['tags'] == ['backend']
             # Erledigt-Button zuunterst: Notizfeld erscheint erst beim Auf-Erledigt-Setzen im Layover,
             # Persistenz (inkl. Notiz) erst über "Speichern" (nicht sofort beim Klick auf den Button)
-            page.click('.tabs [role=tab]:has-text("Checkliste")'); page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
+            # Uhrzeit: ohne Zeit bleibt ohne Zeit (kein 00:00 beim Speichern); gesetzte Zeit lässt sich entfernen
+            page.click('.tabs [role=tab]:has-text("Checkliste")')
+            page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal'); page.click('.modal .toggle')
+            assert page.locator('.modal input[type=time]').input_value() == '' and not page.locator('button[aria-label="Uhrzeit entfernen"]').is_visible()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['due_has_time'] is False
+            assert '00:00' not in page.locator('.item:has-text("Erstes Todo")').inner_text()
+            page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal'); page.click('.modal .toggle')
+            assert page.locator('.modal input[type=time]').input_value() == '17:00' and page.locator('button[aria-label="Uhrzeit entfernen"]').is_visible()
+            page.click('button[aria-label="Uhrzeit entfernen"]'); assert page.locator('.modal input[type=time]').input_value() == '' and not page.locator('button[aria-label="Uhrzeit entfernen"]').is_visible()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            assert [r for r in tables['items'].values() if r['title'] == 'Zweites Todo'][0]['due_has_time'] is False
+            assert 'Morgen' in page.locator('.item:has-text("Zweites Todo")').inner_text() and '17:00' not in page.locator('.item:has-text("Zweites Todo")').inner_text()
+            page.locator('.item:has-text("Zweites Todo") .title').click(); page.wait_for_selector('.modal')
             assert page.locator('.modal input[type=checkbox]').count() == 0
             assert not page.locator('.modal textarea[placeholder*="Was wurde gemacht"]').is_visible()
             btn = page.locator('.modal .btn-done'); assert 'on' not in (btn.get_attribute('class') or '').split()
