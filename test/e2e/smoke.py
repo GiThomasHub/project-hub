@@ -514,11 +514,17 @@ def main():
             m.add_init_script(f"localStorage.setItem('ph.session', JSON.stringify({{access_token:'{jwt()}',refresh_token:'r',expires_at:Date.now()+3600000,user:{{id:'00000000-0000-4000-8000-0000000000a1',email:'t@example.ch'}}}}))")
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
             # Handy: Hub und Mehr-Menü nach oben aufklappend, vollständig im Bild
+            # lange Namen/Notizen dürfen die Seite nicht verbreitern (sonst zoomt das Handy heraus)
+            import copy
+            base = list(tables['projects'].values())[0]; pid = '00000000-0000-4000-8000-00000000f001'
+            tables['projects'][pid] = {**copy.deepcopy(base), 'id': pid, 'name': 'Ein sehr langes Projekt mit Wort' + 'x' * 60, 'progress_note': 'Notiz ohne Umbruch ' + 'y' * 120 + ' und noch mehr Text danach', 'sort_key': 'zz'}
+            td = copy.deepcopy([r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0])
+            tables['items']['00000000-0000-4000-8000-00000000f002'] = {**td, 'id': '00000000-0000-4000-8000-00000000f002', 'project_id': pid, 'title': 'Lang ' + 'z' * 90, 'done': False}
             m.goto('http://localhost:8765/index.html#/hub'); m.wait_for_selector('h1:has-text("Hub")')
             m.locator('.more-btn').tap(); m.wait_for_selector('#more-menu a:has-text("GitHub")')
             mb = m.locator('#more-menu').bounding_box(); vp = m.viewport_size
             assert mb['x'] >= 0 and mb['x'] + mb['width'] <= vp['width'] and mb['y'] >= 0, mb
-            assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Hub scrollt seitlich'
+            assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), ('Hub scrollt seitlich', m.evaluate('document.documentElement.scrollWidth'), m.evaluate('[...document.querySelectorAll("main *")].filter(e=>e.getBoundingClientRect().right>window.innerWidth+1).slice(0,6).map(e=>e.className||e.tagName)'))
             m.screenshot(path='/tmp/ph-hub-mobile.png')
             m.locator('#more-menu a:has-text("GitHub")').tap(); m.wait_for_selector('h1:has-text("GitHub")'); assert m.locator('#more-menu').is_hidden()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
