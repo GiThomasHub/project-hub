@@ -7,6 +7,7 @@ import { openItemEditor } from './components.js';
 import { h, mount, modal, field, toast, autoGrow } from './ui.js';
 import { icon, iconEl } from './icons.js';
 import { renderLogin } from './views/login.js';
+import { renderHub } from './views/hub.js';
 import { renderOverview } from './views/overview.js';
 import { renderProjects } from './views/projects.js';
 import { renderProject } from './views/project.js';
@@ -19,7 +20,7 @@ const api = createApi({ url: CONFIG.SUPABASE_URL, key: CONFIG.SUPABASE_PUBLISHAB
 
 async function boot() {
   const redirect = api.handleRedirect(location.hash);
-  if (redirect.handled) history.replaceState(null, '', location.pathname + location.search + '#/overview'); // Token nicht in der URL lassen
+  if (redirect.handled) history.replaceState(null, '', location.pathname + location.search + '#/hub'); // Token nicht in der URL lassen
   if (!isConfigured() || !api.signedIn) { renderLogin(root, { api, message: redirect.error }); return; }
   startApp();
 }
@@ -105,12 +106,24 @@ function startApp() {
     html: icon('plus', { size: 26 }),
   });
 
-  const navItems = [['#/overview', 'clipboard', 'Übersicht'], ['#/planner', 'calendar', 'Planung'], ['#/projects', 'folder', 'Projekte'], ['#/github', 'code', 'GitHub'], ['#/settings', 'gear', 'Einstellungen']];
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' }, navItems.map(([href, ic, label]) => h('a', { href, dataset: { href } }, iconEl(ic), h('span', null, label))));
+  // Hauptleiste: Arbeitsbereiche. Seltener Gebrauchtes (GitHub, Einstellungen) steckt im «Mehr»-Menü.
+  const navItems = [['#/hub', 'home', 'Hub'], ['#/overview', 'clipboard', 'Übersicht'], ['#/planner', 'calendar', 'Planung'], ['#/projects', 'folder', 'Projekte']];
+  const moreItems = [['#/github', 'code', 'GitHub'], ['#/settings', 'gear', 'Einstellungen']];
+  const moreMenu = h('ul', { class: 'more-menu', id: 'more-menu', hidden: true },
+    moreItems.map(([href, ic, label]) => h('li', null, h('a', { href, dataset: { href }, onclick: () => closeMore() }, iconEl(ic), h('span', null, label)))));
+  const moreBtn = h('button', { type: 'button', class: 'more-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'more-menu', onclick: () => (moreMenu.hidden ? openMore() : closeMore()) },
+    iconEl('more'), h('span', null, 'Mehr'));
+  function openMore() { moreMenu.hidden = false; moreBtn.setAttribute('aria-expanded', 'true'); }
+  function closeMore() { moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); }
+  document.addEventListener('click', (e) => { if (!moreMenu.hidden && !moreBtn.contains(e.target) && !moreMenu.contains(e.target)) closeMore(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !moreMenu.hidden) { closeMore(); moreBtn.focus(); } });
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' },
+    navItems.map(([href, ic, label]) => h('a', { href, dataset: { href } }, iconEl(ic), h('span', null, label))),
+    h('div', { class: 'nav-more' }, moreBtn, moreMenu));
   const main = h('main', { class: 'main', id: 'main' });
   const versionEl = h('span', null, '');
   mount(root, h('div', { class: 'wrap' },
-    h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/overview', title: 'Zur Startseite' }, iconEl('checkCircle'), h('span', null, 'Project-Hub')), nav),
+    h('header', { class: 'header' }, h('a', { class: 'brand', href: '#/hub', title: 'Zur Startseite' }, iconEl('checkCircle'), h('span', null, 'Project-Hub')), nav),
     main,
     // Leiste direkt über der Trennlinie des Footers; bleibt bei langen Seiten (sticky) am unteren Rand sichtbar.
     h('div', { class: 'fab-bar' }, fab),
@@ -126,14 +139,15 @@ function startApp() {
   }).catch(() => { versionEl.textContent = 'Version: unbekannt'; });
 
   function paintNav() {
-    const cur = location.hash || '#/overview';
+    const cur = /^#\/[a-z]/.test(location.hash) ? location.hash : '#/hub'; // leer oder unbekannt = Hub
     nav.querySelectorAll('a[data-href]').forEach((a) => a.classList.toggle('active', cur.startsWith(a.dataset.href) || (a.dataset.href === '#/projects' && cur.startsWith('#/project/'))));
+    moreBtn.classList.toggle('active', moreItems.some(([href]) => cur.startsWith(href)));
   }
 
   let token = 0;
   async function route() {
     const my = ++token;
-    const hash = location.hash || '#/overview';
+    const hash = location.hash || '#/hub';
     paintNav();
     const el = document.createElement('div'); // bleibt im DOM, damit Drag-and-drop-Listener am sichtbaren Element hängen
     el.className = 'view';
@@ -146,7 +160,8 @@ function startApp() {
       else if (name === 'project') renderProject(el, ctx, arg);
       else if (name === 'github') await renderGithub(el, ctx);
       else if (name === 'settings') await renderSettings(el, ctx);
-      else renderOverview(el, ctx);
+      else if (name === 'overview') renderOverview(el, ctx);
+      else renderHub(el, ctx);
     } catch (e) { console.error(e); mount(el, h('p', { class: 'badge overdue' }, 'Anzeige fehlgeschlagen. Seite neu laden.')); }
     if (!isAsync && my === token) main.replaceChildren(el);
   }
