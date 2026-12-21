@@ -1,15 +1,20 @@
 import { h, mount, toast } from '../ui.js';
 import { iconEl } from '../icons.js';
 
-export async function renderGithub(root, ctx) {
+export async function renderGithub(root, ctx, force = false) {
   const { app, api } = ctx;
   const f = ctx.filters.github ||= { showHidden: false };
-  mount(root, h('h1', null, 'GitHub'), h('p', { class: 'muted' }, 'Lade …'));
-  let repos = []; let hasToken = false;
-  try {
-    repos = await api.select('github_repos?select=*&order=pushed_at.desc.nullslast&limit=300');
-    hasToken = (await api.select('user_secrets?select=name&name=eq.github_token')).length > 0;
-  } catch { toast('GitHub-Daten nicht ladbar (offline?)', 'error'); }
+  // Repo-Liste nur beim ersten Öffnen laden (oder nach «Aktualisieren»); automatische Neuzeichnungen (Sync) nutzen den Zwischenspeicher,
+  // sonst flackert die Seite bei jedem Sync mit «Lade …».
+  if (!f.loaded || force) {
+    if (!f.loaded) mount(root, h('h1', null, 'GitHub'), h('p', { class: 'muted' }, 'Lade …'));
+    try {
+      f.repos = await api.select('github_repos?select=*&order=pushed_at.desc.nullslast&limit=300');
+      f.hasToken = (await api.select('user_secrets?select=name&name=eq.github_token')).length > 0;
+      f.loaded = true;
+    } catch { toast('GitHub-Daten nicht ladbar (offline?)', 'error'); f.repos ||= []; f.hasToken ||= false; }
+  }
+  const repos = f.repos; const hasToken = f.hasToken;
   const linked = new Map(app.S.projects.filter((p) => p.github_repo).map((p) => [p.github_repo, p]));
   const hiddenCount = repos.filter((r) => r.hidden).length;
   const visible = repos.filter((r) => f.showHidden || !r.hidden);
@@ -20,12 +25,12 @@ export async function renderGithub(root, ctx) {
     try {
       const r = await api.fn('github-sync', {});
       toast(`${r.repos} Repos (${r.private} privat), ${r.ticked} Todos abgehakt${r.skipped ? `, ${r.skipped} Repo(s) übersprungen` : ''}`, 'ok');
-      await app.reload(); await renderGithub(root, ctx);
+      await app.reload(); await renderGithub(root, ctx, true);
     } catch (err) { toast(err.message, 'error'); e.target.disabled = false; e.target.textContent = 'Aktualisieren'; }
   } }, 'Aktualisieren');
 
   const setHidden = async (r, hidden) => {
-    try { await api.patch(`github_repos?full_name=eq.${encodeURIComponent(r.full_name)}`, { hidden }); await renderGithub(root, ctx); }
+    try { await api.patch(`github_repos?full_name=eq.${encodeURIComponent(r.full_name)}`, { hidden }); r.hidden = hidden; await renderGithub(root, ctx); }
     catch (err) { toast(err.message, 'error'); }
   };
 

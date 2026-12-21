@@ -1,8 +1,8 @@
 // Lokaler Speicher: IndexedDB im Browser, Memory-Variante für Tests. Gleiche Schnittstelle.
-export const TABLES = ['projects', 'project_groups', 'items', 'attachments'];
+export const TABLES = ['projects', 'project_groups', 'project_goals', 'items', 'attachments'];
 
 export function memoryStore() {
-  const t = { projects: new Map(), project_groups: new Map(), items: new Map(), attachments: new Map() };
+  const t = Object.fromEntries(TABLES.map((n) => [n, new Map()]));
   const meta = new Map();
   let outbox = []; let seq = 0;
   return {
@@ -33,10 +33,10 @@ export function memoryStore() {
 export function idbStore(name = 'project-hub') {
   let dbp;
   const open = () => dbp ||= new Promise((res, rej) => {
-    const rq = indexedDB.open(name, 2);
+    const rq = indexedDB.open(name, 3);
     rq.onupgradeneeded = () => {
       const db = rq.result;
-      // Stores, die mit v2 neu dazukamen (z. B. project_groups), fehlen bei Upgrade von v1 -- nur anlegen, was noch fehlt.
+      // Stores, die später neu dazukamen (v2: project_groups, v3: project_goals), fehlen bei Upgrade von v1 -- nur anlegen, was noch fehlt.
       for (const tb of TABLES) if (!db.objectStoreNames.contains(tb)) db.createObjectStore(tb, { keyPath: 'id' });
       if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true }).createIndex('key', ['table', 'id'], { unique: true });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');

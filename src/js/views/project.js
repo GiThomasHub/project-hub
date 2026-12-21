@@ -2,6 +2,7 @@ import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, 
 import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
+import { timelineCard } from './timeline.js';
 import { projectMailText, sendByEmail } from '../mail.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
@@ -59,8 +60,8 @@ export function renderProject(root, ctx, id) {
   let content;
   if (tab === 'todos') {
     content = [todoActions,
-      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: dragOn('todo') }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
-      done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t))))) : null];
+      h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, open.length ? h('ul', { class: 'list' }, open.map((t) => itemRow(ctx, t, { handle: dragOn('todo'), showGoal: true }))) : h('p', { class: 'empty' }, 'Checkliste leer. Mit dem + unten erfassen.')),
+      done.length ? h('details', null, h('summary', { class: 'muted' }, `Erledigt (${done.length})`), h('div', { class: 'card' }, h('ul', { class: 'list' }, done.slice(0, 50).map((t) => itemRow(ctx, t, { showGoal: true }))))) : null];
   } else if (tab === 'notes') {
     content = [h('div', { class: 'row end' }, pencil('note'), sortSelect('note', 'Notizen')),
       h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, notes.length ? h('ul', { class: 'list' }, notes.map((n) => itemRow(ctx, n, { handle: dragOn('note') }))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
@@ -70,8 +71,13 @@ export function renderProject(root, ctx, id) {
     content = [llmPanel(ctx, p)];
   }
 
-  mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
-    p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f),
+  // Elemente oberhalb der Tabs direkt unter dem Titel ein-/ausblenden (je Projekt gespeichert)
+  const shown = h('div', { class: 'show-row', role: 'group', 'aria-label': 'Anzeigen' }, h('span', { class: 'muted small' }, 'Anzeigen:'),
+    [['show_links', 'Links', p.show_links !== false], ['show_progress', 'Aktueller Stand', p.show_progress !== false], ['show_timeline', 'Timeline', p.show_timeline === true]].map(([field, label, on]) =>
+      h('label', { class: 'show-toggle' }, h('input', { type: 'checkbox', checked: on || null, 'aria-label': `${label} anzeigen`, onchange: async (e) => { await app.actions.updateProject(p.id, { [field]: e.target.checked }); await app.reload(); } }), label)));
+
+  mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head, shown,
+    p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f), p.show_timeline === true && timelineCard(ctx, p),
     tabList({ label: 'Projektbereiche', items: tabItems, active: tab, onSelect: (k) => { f[id] = k; ctx.rerender(); } }),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
@@ -197,16 +203,13 @@ function projectSettings(ctx, p) {
     const color = h('select', null, [...Array(COLOR_COUNT)].map((_, i) => h('option', { value: i }, `Farbe ${i + 1}`))); color.value = String(p.color);
     const symbol = iconPicker(p.icon);
     const optout = h('input', { type: 'checkbox', checked: p.llm_optout || null });
-    const showLinks = h('input', { type: 'checkbox', checked: p.show_links !== false || null });
-    const showProgress = h('input', { type: 'checkbox', checked: p.show_progress !== false || null });
     const secret = h('input', { type: 'checkbox', checked: p.is_secret || null });
     body.append(field('Name', name), field('Beschreibung', desc), field('GitHub-Repo', repo), field('PC-Ordner (nur Text)', folder),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Status', status)), h('div', { class: 'grow' }, field('Farbe', color))),
       symbol.el,
       h('label', { class: 'row' }, optout, 'KI für dieses Projekt sperren (nichts wird an Anthropic gesendet)'),
       h('h3', null, 'Anzeige'),
-      h('label', { class: 'row' }, showLinks, 'Links, Repo und Ordner anzeigen'),
-      h('label', { class: 'row' }, showProgress, 'Aktueller Stand anzeigen'),
+      h('p', { class: 'muted small' }, 'Links, Aktueller Stand und Timeline blendest du direkt unter dem Projekttitel ein und aus.'),
       h('label', { class: 'row' }, secret, 'Geheimes Projekt: Todos und Notizen nur hier im Projekt zeigen, nicht in Übersicht und Planung'),
       h('div', { class: 'row between' }, h('div', { class: 'row' },
         // Archivieren behält alles (Projekt verschwindet nur aus Liste, Übersicht und Planung); Löschen ist endgültig
@@ -217,7 +220,7 @@ function projectSettings(ctx, p) {
         h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: async () => {
           if (!name.value.trim()) return toast('Name fehlt', 'error');
           if (repo.value.trim() && !isRepoName(repo.value.trim())) return toast('Repo-Format: owner/name', 'error');
-          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, icon: symbol.get(), llm_optout: optout.checked, show_links: showLinks.checked, show_progress: showProgress.checked, is_secret: secret.checked });
+          await app.actions.updateProject(p.id, { name: name.value.trim(), description: desc.value, github_repo: repo.value.trim() || null, pc_folder: folder.value.trim() || null, status: status.value, color: +color.value, icon: symbol.get(), llm_optout: optout.checked, is_secret: secret.checked });
           await app.reload(); close();
         } }, 'Speichern'))));
   });

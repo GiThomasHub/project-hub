@@ -1,5 +1,6 @@
 import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './ui.js';
 import { iconEl } from './icons.js';
+import { byTarget } from './timeline.js';
 import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { itemMailText, sendByEmail } from './mail.js';
@@ -15,7 +16,7 @@ const PRIO = ['', '!', '!!'];
 
 export function mdBox(text) { return h('div', { class: 'md', html: renderMarkdown(text) }); }
 
-export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
+export function itemRow(ctx, it, { showProject = false, handle = false, showGoal = false } = {}) {
   const { app } = ctx;
   const p = it.project_id ? app.projectById(it.project_id) : null;
   const bucket = it.kind === 'todo' && !it.done ? dueBucket(it.due_at) : 'none';
@@ -34,6 +35,7 @@ export function itemRow(ctx, it, { showProject = false, handle = false } = {}) {
       h('div', { class: 'title', tabindex: 0, role: 'button', onclick: () => openItemEditor(ctx, it.id), onkeydown: (e) => { if (e.key === 'Enter') openItemEditor(ctx, it.id); } }, it.title || '(ohne Titel)'),
       h('div', { class: 'meta' },
         it.due_at && h('span', { class: `badge ${bucket}` }, iconEl('clock', { size: 14 }), ` ${formatDue(it.due_at, it.due_has_time)}`),
+        showGoal && it.goal_id && app.goalById(it.goal_id) && h('span', { class: 'badge', title: 'Ziel' }, iconEl('flag', { size: 14 }), ` ${app.goalById(it.goal_id).title}`),
         it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
         it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, iconEl('repeat', { size: 14 }), it.recur === 'weekly' ? ' wöchentlich' : ' monatlich'),
         showProject && h('span', null, p ? [projectIcon(p, { size: 14 }), ' ', p.name] : [iconEl('lock', { size: 14 }), ' privat']),
@@ -125,8 +127,21 @@ export function openItemEditor(ctx, id) {
       group.replaceChildren(h('option', { value: '' }, 'Allgemein'), ...groups.map((g) => h('option', { value: g.id }, g.name)));
       group.value = pid === it.project_id && it.group_id && groups.some((g) => g.id === it.group_id) ? it.group_id : '';
     };
+    // Ziel (Timeline): nur für Todos eines Projekts mit Zielen; Subziele eingerückt unter ihrem Hauptziel.
+    const goal = h('select', { 'aria-label': 'Ziel' });
+    const goalField = field('Ziel (Timeline)', goal);
+    const refreshGoals = () => {
+      const pid = proj.value || null;
+      const all = pid ? app.goalsOf(pid) : [];
+      const mains = all.filter((g) => !g.parent_id).sort(byTarget);
+      goalField.style.display = pid && all.length && kind.value === 'todo' ? '' : 'none';
+      goal.replaceChildren(h('option', { value: '' }, 'Kein Ziel'), ...mains.flatMap((m) => [h('option', { value: m.id }, m.title),
+        ...all.filter((s) => s.parent_id === m.id).sort(byTarget).map((s) => h('option', { value: s.id }, `– ${s.title}`))]));
+      goal.value = pid === it.project_id && it.goal_id && all.some((g) => g.id === it.goal_id) ? it.goal_id : '';
+    };
+    proj.addEventListener('change', refreshGoals); kind.addEventListener('change', refreshGoals);
     proj.addEventListener('change', refreshGroups);
-    refreshGroups();
+    refreshGroups(); refreshGoals();
     const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
     // Gesetzte Uhrzeit wieder entfernen (der native Zeitwähler bietet das nicht überall an)
     const clearTime = h('button', { type: 'button', class: 'icon-btn', title: 'Uhrzeit entfernen', 'aria-label': 'Uhrzeit entfernen', hidden: !dt.t, onclick: () => { time.value = ''; clearTime.hidden = true; } }, '×');
@@ -191,7 +206,7 @@ export function openItemEditor(ctx, id) {
       if (saving) return;
       const dd = fromLocalInputs(date.value, time.value);
       const patch = {
-        kind: kind.value, title: title.value.replace(/\s*[\r\n]+\s*/g, ' ').trim(), body: text.value, project_id: proj.value || null, group_id: group.value || null, priority: +prio.value,
+        kind: kind.value, title: title.value.replace(/\s*[\r\n]+\s*/g, ' ').trim(), body: text.value, project_id: proj.value || null, group_id: group.value || null, goal_id: kind.value === 'todo' && proj.value ? (goal.value || null) : null, priority: +prio.value,
         tags: te.get(), recur: kind.value === 'todo' ? recur.value : 'none',
         est_minutes: est.value ? Math.max(1, Math.min(10080, Math.round(+est.value))) : null,
         done: kind.value === 'todo' && isDone, done_note: kind.value === 'todo' && isDone ? (doneNote.value.trim() || null) : null, ...dd,
@@ -205,7 +220,7 @@ export function openItemEditor(ctx, id) {
 
     body.append(
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
-      groupField,
+      groupField, goalField,
       field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau')),
       moreBtn, moreBox,
       h('div', { class: 'row between' },
