@@ -4,13 +4,14 @@ import { keyBetween } from './fracindex.js';
 import { uuid, sortByKey } from './util.js';
 
 export function createState({ sync, store, api }) {
-  const S = { projects: [], groups: [], items: [], attachments: [], settings: null, status: { state: 'idle' }, listeners: new Set() };
+  const S = { projects: [], groups: [], goals: [], items: [], attachments: [], settings: null, status: { state: 'idle' }, listeners: new Set() };
   const notify = () => S.listeners.forEach((f) => f());
   const sub = (f) => { S.listeners.add(f); return () => S.listeners.delete(f); };
 
   async function reload() {
     S.projects = (await store.getAll('projects')).filter((p) => !p.deleted_at).sort(sortByKey);
     S.groups = (await store.getAll('project_groups')).filter((g) => !g.deleted_at).sort(sortByKey);
+    S.goals = (await store.getAll('project_goals')).filter((g) => !g.deleted_at).sort(sortByKey);
     S.items = (await store.getAll('items')).filter((i) => !i.deleted_at);
     S.attachments = (await store.getAll('attachments')).filter((a) => !a.deleted_at);
     notify();
@@ -38,6 +39,8 @@ export function createState({ sync, store, api }) {
   const itemsOf = (projectId, kind) => S.items.filter((i) => i.project_id === projectId && (!kind || i.kind === kind)).sort(sortByKey);
   const groupsOf = (projectId) => S.groups.filter((g) => g.project_id === projectId).sort(sortByKey);
   const groupById = (id) => S.groups.find((g) => g.id === id);
+  const goalsOf = (projectId) => S.goals.filter((g) => g.project_id === projectId).sort(sortByKey);
+  const goalById = (id) => S.goals.find((g) => g.id === id);
   const attachmentsOf = (itemId) => S.attachments.filter((a) => a.item_id === itemId);
   const projectAttachments = (pid) => S.attachments.filter((a) => a.project_id === pid && !a.item_id);
 
@@ -52,13 +55,14 @@ export function createState({ sync, store, api }) {
   const actions = {
     async createProject(fields) {
       const id = uuid();
-      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', icon: 'folder', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, show_links: true, show_progress: true, is_secret: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
+      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', icon: 'folder', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, show_links: true, show_progress: true, show_timeline: false, timeline_subgoals: true, is_secret: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
     },
     updateProject: (id, patch) => sync.mutate('projects', { id, ...patch }),
     async deleteProject(id) {
       const now = new Date().toISOString();
       for (const it of S.items.filter((i) => i.project_id === id)) await sync.mutate('items', { id: it.id, deleted_at: now });
       for (const g of S.groups.filter((g) => g.project_id === id)) await sync.mutate('project_groups', { id: g.id, deleted_at: now });
+      for (const g of S.goals.filter((g) => g.project_id === id)) await sync.mutate('project_goals', { id: g.id, deleted_at: now });
       await sync.mutate('projects', { id, deleted_at: now });
       await reload();
     },
@@ -77,10 +81,26 @@ export function createState({ sync, store, api }) {
       await sync.mutate('project_groups', { id, deleted_at: now });
       await reload();
     },
+    // Ziele der Timeline (ein Hauptziel kann Subziele haben, eine Ebene). Todos verweisen per goal_id auf ein Ziel.
+    async createGoal(projectId, fields) {
+      const id = uuid();
+      const row = await sync.mutate('project_goals', { id, project_id: projectId, parent_id: null, title: 'Neues Ziel', target_date: null, done: false, ...fields, sort_key: lastKey(goalsOf(projectId)) });
+      await reload();
+      return row;
+    },
+    async updateGoal(id, patch) { await sync.mutate('project_goals', { id, ...patch }); await reload(); },
+    async deleteGoal(id) {
+      const now = new Date().toISOString();
+      // Subziele werden mitgelöscht; zugeordnete Todos bleiben bestehen und verlieren nur das Ziel.
+      const ids = new Set([id, ...S.goals.filter((g) => g.parent_id === id).map((g) => g.id)]);
+      for (const it of S.items.filter((i) => ids.has(i.goal_id))) await sync.mutate('items', { id: it.id, goal_id: null });
+      for (const gid of [...ids].reverse()) await sync.mutate('project_goals', { id: gid, deleted_at: now });
+      await reload();
+    },
     async createItem(fields) {
       const kind = fields.kind || 'todo';
       const list = S.items.filter((i) => i.project_id === (fields.project_id ?? null) && i.kind === kind);
-      const row = { id: uuid(), kind, title: '', body: '', done: false, priority: 0, tags: [], project_id: null, group_id: null, due_at: null, due_has_time: false, plan_day: null, est_minutes: null, ...fields, sort_key: lastKey(list.sort(sortByKey)) };
+      const row = { id: uuid(), kind, title: '', body: '', done: false, priority: 0, tags: [], project_id: null, group_id: null, due_at: null, due_has_time: false, plan_day: null, goal_id: null, est_minutes: null, ...fields, sort_key: lastKey(list.sort(sortByKey)) };
       if (kind === 'note') { row.done = false; row.due_at = null; row.due_has_time = false; }
       const saved = await sync.mutate('items', row);
       await reload();
@@ -92,6 +112,8 @@ export function createState({ sync, store, api }) {
       if ((patch.kind || cur?.kind) === 'note') { p.done = false; p.due_at = null; p.due_has_time = false; }
       // Projektwechsel: eine Gruppe gehört zu einem bestimmten Projekt, bei Wechsel sonst ungültig.
       if (patch.project_id !== undefined && patch.project_id !== cur?.project_id && patch.group_id === undefined) p.group_id = null;
+      if (patch.project_id !== undefined && patch.project_id !== cur?.project_id && patch.goal_id === undefined) p.goal_id = null;
+      if ((patch.kind || cur?.kind) === 'note') p.goal_id = null; // Ziele nur für Todos
       // Wiederholendes Todo: statt dauerhaft abzuhaken, Fälligkeit vorrücken und offen lassen.
       // Gilt unabhängig davon, ob über den Haken in der Liste oder über den Layover erledigt gesetzt wird.
       const recur = patch.recur !== undefined ? patch.recur : cur?.recur;
@@ -149,5 +171,5 @@ export function createState({ sync, store, api }) {
     },
   };
 
-  return { S, sub, notify, reload, actions, projectById, itemsOf, visibleItems, groupsOf, groupById, attachmentsOf, projectAttachments };
+  return { S, sub, notify, reload, actions, projectById, itemsOf, visibleItems, groupsOf, groupById, goalsOf, goalById, attachmentsOf, projectAttachments };
 }

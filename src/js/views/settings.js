@@ -54,7 +54,7 @@ export async function renderSettings(root, ctx) {
     h('div', { class: 'card' }, h('h3', null, 'Daten'),
       h('div', { class: 'row' },
         h('button', { onclick: async () => {
-          const data = { exported_at: new Date().toISOString(), projects: await store.getAll('projects'), items: await store.getAll('items'), attachments: await store.getAll('attachments'), project_groups: await store.getAll('project_groups') };
+          const data = { exported_at: new Date().toISOString(), projects: await store.getAll('projects'), items: await store.getAll('items'), attachments: await store.getAll('attachments'), project_groups: await store.getAll('project_groups'), project_goals: await store.getAll('project_goals') };
           const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `project-hub-export-${new Date().toISOString().slice(0, 10)}.json` });
           a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         } }, 'Export (JSON)'),

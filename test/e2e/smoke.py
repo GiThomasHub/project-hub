@@ -12,7 +12,7 @@ def jwt():
     p = base64.urlsafe_b64encode(json.dumps({'sub': '00000000-0000-4000-8000-0000000000a1', 'email': 't@example.ch'}).encode()).decode().rstrip('=')
     return f'h.{p}.s'
 
-tables = {'projects': {}, 'items': {}, 'attachments': {}, 'user_settings': {}, 'user_secrets': {}, 'github_repos': {}, 'llm_runs': {}}
+tables = {'projects': {}, 'items': {}, 'attachments': {}, 'user_settings': {}, 'user_secrets': {}, 'github_repos': {}, 'llm_runs': {}, 'project_goals': {}}
 clock = [0]
 def ts():
     clock[0] += 1
@@ -348,18 +348,40 @@ def main():
             cb, hb2 = page.locator('.card:has(h3:has-text("Aktueller Stand"))').bounding_box(), page.locator('h3:has-text("Aktueller Stand")').bounding_box()
             assert hb2['y'] - cb['y'] < 24, ('Abstand oben im Stand-Feld zu gross', cb, hb2)
             assert page.locator('input[type=url]').count() == 1
-            page.click('button[title="Projekt-Einstellungen"]')
-            page.locator('.modal label:has-text("Aktueller Stand anzeigen") input').uncheck()
-            page.locator('.modal label:has-text("Links, Repo und Ordner anzeigen") input').uncheck()
-            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            page.locator('.show-row label:has-text("Aktueller Stand") input').uncheck(); page.wait_for_timeout(300)
+            page.locator('.show-row label:has-text("Links") input').uncheck(); page.wait_for_timeout(300)
             assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('input[type=url]').count() == 0
             page.reload(); page.wait_for_selector('h1:has-text("Alpha")')
             assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('input[type=url]').count() == 0, 'Einstellung bleibt gespeichert'
             proj = [r for r in tables['projects'].values()][0]
             assert proj['show_progress'] is False and proj['show_links'] is False, proj
+            page.locator('.show-row label:has-text("Aktueller Stand") input').check(); page.wait_for_timeout(300)
+            page.locator('.show-row label:has-text("Links") input').check(); page.wait_for_timeout(300)
+            assert page.locator('.timeline').count() == 0, 'Timeline standardmässig ausgeblendet'
+            # Timeline einblenden, Ziel + Subziel anlegen, Todo zuordnen
+            page.locator('.show-row label:has-text("Timeline") input').check(); page.wait_for_selector('.card.timeline')
+            page.click('.timeline button:has-text("+ Ziel")')
+            page.fill('.modal input[maxlength="200"]', 'Beta'); page.fill('.modal input[type=date]', '2027-01-15')
+            page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_selector('.tl-title:has-text("Beta")')
+            page.click('.tl-title:has-text("Beta")'); page.click('.modal button:has-text("+ Subziel")')
+            page.fill('.modal input[maxlength="200"]', 'Doku'); page.fill('.modal input[type=date]', '2027-01-10')
+            page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_selector('.tl-l1 .tl-title:has-text("Doku")')
+            page.locator('.timeline label:has-text("Subziele") input').uncheck(); page.wait_for_timeout(300)
+            assert page.locator('.tl-l1').count() == 0 and 'Subziel' in page.locator('.timeline').inner_text()
+            page.locator('.timeline label:has-text("Subziele") input').check(); page.wait_for_selector('.tl-l1')
+            page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal')
+            page.select_option('.modal select[aria-label="Ziel"]', label='– Doku'); page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_timeout(400)
+            doku = [g for g in tables['project_goals'].values() if g['title'] == 'Doku'][0]
+            assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['goal_id'] == doku['id']
+            assert page.locator('.item:has-text("Erstes Todo") .badge:has-text("Doku")').count() == 1
+            assert page.locator('.timeline progress').count() == 2 and '0/1 Todos' in page.locator('.timeline').inner_text()
+            page.locator('.tl-item:has-text("Doku") .tl-dot').click(); page.wait_for_timeout(300)
+            assert doku['done'] is True or tables['project_goals'][doku['id']]['done'] is True
+            page.emulate_media(color_scheme='dark'); page.locator('.card.timeline').screenshot(path='/tmp/ph-timeline.png'); page.emulate_media(color_scheme='light')
+            assert len(tables['project_goals']) == 2, tables['project_goals']
+            page.reload(); page.wait_for_selector('.card.timeline')
+            assert page.locator('.show-row label:has-text("Timeline") input').is_checked(), 'Timeline-Anzeige bleibt gespeichert'
             page.click('button[title="Projekt-Einstellungen"]')
-            page.locator('.modal label:has-text("Aktueller Stand anzeigen") input').check()
-            page.locator('.modal label:has-text("Links, Repo und Ordner anzeigen") input').check()
             page.locator('.modal label:has-text("Geheimes Projekt") input').check()
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             assert page.locator('h3:has-text("Aktueller Stand")').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 1  # im Projekt sichtbar
