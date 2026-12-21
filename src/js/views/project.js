@@ -3,6 +3,7 @@ import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { timelineCard } from './timeline.js';
+import { rememberProject } from '../hub.js';
 import { projectMailText, sendByEmail } from '../mail.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
@@ -13,6 +14,7 @@ export function renderProject(root, ctx, id) {
   const { app, api } = ctx;
   const p = app.projectById(id);
   if (!p) { mount(root, h('p', { class: 'empty' }, 'Projekt nicht gefunden.'), h('a', { href: '#/projects' }, '← Projekte')); return; }
+  rememberProject(id); // für «Zuletzt geöffnet» im Hub
   const f = ctx.filters.project ||= {};
   const tab = f[id] || 'todos';
   const tf = (f[`tag:${id}`] ||= { tag: null });

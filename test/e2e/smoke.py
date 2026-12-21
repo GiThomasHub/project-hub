@@ -309,7 +309,7 @@ def main():
             page.click('button:has-text("Mehr Tage anzeigen")'); assert page.locator('.daycol').count() == 14
             page.click('button:has-text("Weniger anzeigen")'); assert page.locator('.daycol').count() == 7
             # Zuteilung zu einem Tag nur über die Detailkarte (Fällig am)
-            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")')
             page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal textarea.title-input')
             page.click('.modal .toggle'); page.fill('.modal input[type=date]', datetime.date.today().isoformat())
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
@@ -385,7 +385,7 @@ def main():
             page.locator('.modal label:has-text("Geheimes Projekt") input').check()
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
             assert page.locator('h3:has-text("Aktueller Stand")').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 1  # im Projekt sichtbar
-            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('.dropzone .item').count() == 0, 'geheime Todos nicht in der Übersicht'
             assert 'Alpha' not in page.locator('select[aria-label="Bereich"]').inner_text()
             page.click('.nav a[data-href="#/planner"]'); page.wait_for_selector('.planner')
@@ -395,7 +395,7 @@ def main():
             page.click('.item a:has-text("Alpha")'); page.wait_for_selector('button[title="Projekt-Einstellungen"]'); page.click('button[title="Projekt-Einstellungen"]')
             page.locator('.modal label:has-text("Geheimes Projekt") input').uncheck()
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
-            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('.dropzone .item').count() > 0 and 'Alpha' in page.locator('select[aria-label="Bereich"]').inner_text()
             # Projekt archivieren (statt löschen): verschwindet aus Liste, Übersicht und Planung; wiederherstellbar
             page.click('.nav a[data-href="#/projects"]'); page.click('.item a:has-text("Alpha")'); page.wait_for_selector('button[title="Projekt-Einstellungen"]'); page.click('button[title="Projekt-Einstellungen"]')
@@ -403,13 +403,13 @@ def main():
             page.click('.modal button:has-text("Projekt archivieren")'); page.click('button.primary:has-text("Archivieren")'); page.wait_for_selector('h1:has-text("Projekte")')
             assert page.locator('.dropzone .item:has-text("Alpha")').count() == 0 and page.locator('details.archive summary').inner_text() == 'Archiviert (1)'
             assert [r for r in tables['projects'].values()][0]['status'] == 'archived'
-            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('.dropzone .item').count() == 0 and 'Alpha' not in page.locator('select[aria-label="Bereich"]').inner_text()
             page.click('.nav a[data-href="#/projects"]'); page.click('details.archive summary')
             page.click('details.archive a:has-text("Alpha")'); page.wait_for_selector('.badge:has-text("archiviert")')  # im Projekt weiter lesbar
             page.click('button[title="Projekt-Einstellungen"]'); page.click('.modal button:has-text("Wiederherstellen")'); page.wait_for_timeout(300)
             assert page.locator('.badge:has-text("archiviert")').count() == 0 and [r for r in tables['projects'].values()][0]['status'] == 'active'
-            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")'); assert page.locator('.dropzone .item').count() > 0
+            page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")'); assert page.locator('.dropzone .item').count() > 0
             # Übersicht: «Todos»/«Notizen» als Tabs (wie im Projekt), Pfeiltasten wechseln und behalten den Fokus
             otl = page.locator('.tabs.m3[aria-label="Übersichtsbereiche"]'); assert otl.locator('[role=tab]').count() == 2 and otl.locator('[role=tab][aria-selected=true]').inner_text() == 'Todos'
             page.evaluate('document.activeElement.blur()'); page.emulate_media(color_scheme='dark'); page.screenshot(path='/tmp/ph-overview-tabs.png'); page.emulate_media(color_scheme='light')
@@ -418,7 +418,7 @@ def main():
             page.keyboard.press('ArrowLeft'); page.wait_for_timeout(100); assert page.locator('h1').first.inner_text() == 'Übersicht'
             page.evaluate('document.activeElement.blur()')
             # Übersicht über Titel-Link
-            page.click('.brand'); page.wait_for_selector('h1:has-text("Übersicht")')
+            page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")')
             # Sortierung: je Tabelle rechtsbündig über der Tabelle auf Höhe der Überschrift (nicht mehr im Kopf)
             assert page.locator('h1 ~ .row select[aria-label^="Sortieren nach"]').count() == 0
             sel = page.locator('select[aria-label="Sortieren nach (Ohne Datum)"]')
@@ -467,6 +467,35 @@ def main():
             assert len(tables['items']) == 5 and len(tables['projects']) == 1 and len(tables['project_groups']) == 1, {k: len(v) for k, v in tables.items()}
             todo = [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]
             assert todo['due_at'] and todo['priority'] == 2
+            # Hub: Startseite; geheime Projekte bleiben draussen
+            page.click('.nav a[data-href="#/projects"]'); page.click('.item:has-text("Alpha") a'); page.wait_for_selector('h1:has-text("Alpha")')
+            page.click('button[title="Projekt-Einstellungen"]'); page.locator('.modal label:has-text("Geheimes Projekt") input').check()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            page.goto('http://localhost:8765/index.html#/'); page.wait_for_selector('h1:has-text("Hub")')
+            assert page.locator('.nav a.active').inner_text().strip() == 'Hub'
+            assert 'Alpha' not in page.locator('.hub-grid').inner_text() and 'Erstes Todo' not in page.locator('.hub-grid').inner_text(), page.locator('.hub-grid').inner_text()
+            assert page.locator('.hub-recent').count() == 0, 'geheimes Projekt nicht unter «Zuletzt»'
+            # Projekt öffentlich machen: erscheint mit Karte, Ziel und in «Zuletzt»
+            page.click('.nav a[data-href="#/projects"]'); page.click('.item:has-text("Alpha") a'); page.wait_for_selector('h1:has-text("Alpha")')
+            page.click('button[title="Projekt-Einstellungen"]'); page.locator('.modal label:has-text("Geheimes Projekt") input').uncheck()
+            page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Hub")')
+            assert page.locator('.hub-project:has-text("Alpha")').count() == 1 and 'Ziel:' in page.locator('.hub-project:has-text("Alpha")').inner_text()
+            assert page.locator('.hub-recent .chip:has-text("Alpha")').count() == 1
+            assert 'Beta' in page.locator('[data-tile="goals"]').inner_text() and 'Doku' not in page.locator('[data-tile="goals"]').inner_text()
+            assert page.locator('.week-day').count() == 7 and page.locator('.week-day.today').count() == 1
+            page.screenshot(path='/tmp/ph-hub.png')
+            # Kachel ausblenden, bleibt nach Neuladen
+            page.click('.hub-config summary'); page.locator('.hub-config label:has-text("Diese Woche") input').uncheck(); page.wait_for_timeout(200)
+            assert page.locator('.week-strip').count() == 0
+            page.reload(); page.wait_for_selector('h1:has-text("Hub")'); assert page.locator('.week-strip').count() == 0
+            page.click('.hub-config summary'); page.locator('.hub-config label:has-text("Diese Woche") input').check(); page.wait_for_selector('.week-strip')
+            # Mehr-Menü
+            assert page.locator('#more-menu').is_hidden()
+            page.click('.more-btn'); assert page.locator('#more-menu a').count() == 2 and page.locator('#more-menu a:has-text("GitHub")').is_visible()
+            page.keyboard.press('Escape'); assert page.locator('#more-menu').is_hidden()
+            page.click('.more-btn'); page.click('#more-menu a:has-text("Einstellungen")'); page.wait_for_selector('h1:has-text("Einstellungen")')
+            assert page.locator('#more-menu').is_hidden() and page.locator('.more-btn.active').count() == 1
             # Mobil-Layout
             page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(200)
             nav_box = page.locator('nav.nav').bounding_box()
@@ -483,6 +512,15 @@ def main():
             mob.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=TEST_CONFIG))
             m = mob.new_page(); m.on('pageerror', lambda e: errors.append(str(e)))
             m.add_init_script(f"localStorage.setItem('ph.session', JSON.stringify({{access_token:'{jwt()}',refresh_token:'r',expires_at:Date.now()+3600000,user:{{id:'00000000-0000-4000-8000-0000000000a1',email:'t@example.ch'}}}}))")
+            m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
+            # Handy: Hub und Mehr-Menü nach oben aufklappend, vollständig im Bild
+            m.goto('http://localhost:8765/index.html#/hub'); m.wait_for_selector('h1:has-text("Hub")')
+            m.locator('.more-btn').tap(); m.wait_for_selector('#more-menu a:has-text("GitHub")')
+            mb = m.locator('#more-menu').bounding_box(); vp = m.viewport_size
+            assert mb['x'] >= 0 and mb['x'] + mb['width'] <= vp['width'] and mb['y'] >= 0, mb
+            assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Hub scrollt seitlich'
+            m.screenshot(path='/tmp/ph-hub-mobile.png')
+            m.locator('#more-menu a:has-text("GitHub")').tap(); m.wait_for_selector('h1:has-text("GitHub")'); assert m.locator('#more-menu').is_hidden()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
             m.locator('.fab').tap(); q = m.locator('.modal.sm textarea'); q.tap()
             q.fill('Handy eins'); m.locator('button:has-text("Erfassen + weiter")').tap(); m.wait_for_timeout(300)
