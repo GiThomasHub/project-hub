@@ -222,3 +222,6 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 /* Abgehakt/wieder geöffnet: Zeile blendet kurz verzögert aus, bevor sie die Liste verlässt */
 .item.leaving { opacity: 0; transition: opacity .4s ease .8s; }
 .sync.rejected, .sync.server { color: var(--danger); }
+
+.icon-btn[hidden] { display: none; }
+.time-row { flex-wrap: nowrap; gap: 4px; } .time-row input { flex: 1 1 auto; min-width: 0; }

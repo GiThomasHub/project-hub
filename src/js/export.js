@@ -1,4 +1,5 @@
 // Todos als Text/Markdown für die Zwischenablage.
+import { isMidnight } from './util.js';
 const p2 = (n) => String(n).padStart(2, '0');
 
 // Absolutes Datum (bleibt in der Zwischenablage korrekt, anders als "Morgen")
@@ -7,7 +8,7 @@ export function fmtDate(iso, hasTime) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const date = `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
-  return hasTime ? `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}` : date;
+  return hasTime && !isMidnight(iso) ? `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}` : date;
 }
 
 // style: 'bullet' (- x) | 'numbered' (1. x) | 'check' (- [ ] x)

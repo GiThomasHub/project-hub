@@ -1,6 +1,6 @@
 import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './ui.js';
 import { iconEl } from './icons.js';
-import { formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
+import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { itemMailText, sendByEmail } from './mail.js';
 import { todosToMarkdown } from './export.js';
@@ -61,17 +61,18 @@ export function tagBar(ctx, items, filterObj) {
 }
 export const byTag = (list, tag) => (tag ? list.filter((i) => (i.tags || []).includes(tag)) : list);
 
-function toLocalInputs(iso) {
+function toLocalInputs(iso, hasTime) {
   if (!iso) return { d: '', t: '' };
   const x = new Date(iso); const p2 = (n) => String(n).padStart(2, '0');
-  return { d: `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`, t: `${p2(x.getHours())}:${p2(x.getMinutes())}` };
+  // Uhrzeit nur füllen, wenn wirklich eine gesetzt ist (sonst würde Speichern aus "ohne Uhrzeit" eine 00:00 machen)
+  return { d: `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`, t: hasTime && !isMidnight(iso) ? `${p2(x.getHours())}:${p2(x.getMinutes())}` : '' };
 }
 export function fromLocalInputs(d, t) {
   if (!d) return { due_at: null, due_has_time: false };
   const [y, m, day] = d.split('-').map(Number);
   const [hh, mm] = t ? t.split(':').map(Number) : [0, 0];
   const dt = new Date(y, m - 1, day, hh, mm, 0, 0);
-  return Number.isNaN(dt.getTime()) ? { due_at: null, due_has_time: false } : { due_at: dt.toISOString(), due_has_time: !!t };
+  return Number.isNaN(dt.getTime()) ? { due_at: null, due_has_time: false } : { due_at: dt.toISOString(), due_has_time: !!t && (hh !== 0 || mm !== 0) };
 }
 
 // Tags im Editor: Chips mit X zum Entfernen, Eingabefeld mit Haken (oder Enter) zum Anlegen, Vorschläge aus bestehenden Tags
@@ -102,7 +103,7 @@ export function openItemEditor(ctx, id) {
   const it = app.S.items.find((x) => x.id === id);
   if (!it) return;
   modal(it.kind === 'note' ? 'Notiz' : 'Todo', (body, close) => {
-    const dt = toLocalInputs(it.due_at);
+    const dt = toLocalInputs(it.due_at, it.due_has_time);
     // Mehrzeilig wachsend (lange Titel); Zeilenumbrüche gehören nicht in den Titel: Enter speichert und schliesst.
     const title = h('textarea', { class: 'title-input', rows: 1, maxlength: 500, 'aria-label': 'Titel', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) save(); } } });
     title.value = it.title;
@@ -127,6 +128,10 @@ export function openItemEditor(ctx, id) {
     proj.addEventListener('change', refreshGroups);
     refreshGroups();
     const date = h('input', { type: 'date', value: dt.d }); const time = h('input', { type: 'time', value: dt.t });
+    // Gesetzte Uhrzeit wieder entfernen (der native Zeitwähler bietet das nicht überall an)
+    const clearTime = h('button', { type: 'button', class: 'icon-btn', title: 'Uhrzeit entfernen', 'aria-label': 'Uhrzeit entfernen', hidden: !dt.t, onclick: () => { time.value = ''; clearTime.hidden = true; } }, '×');
+    time.addEventListener('input', () => { clearTime.hidden = !time.value; });
+    const timeField = h('div', { class: 'row time-row' }, time, clearTime);
     const prio = h('select', null, h('option', { value: '0' }, 'Normal'), h('option', { value: '1' }, 'Wichtig'), h('option', { value: '2' }, 'Dringend'));
     prio.value = String(it.priority || 0);
     const known = [...new Set(app.S.items.filter((x) => x.project_id === it.project_id).flatMap((x) => x.tags || []))].sort().slice(0, 20);
@@ -147,7 +152,7 @@ export function openItemEditor(ctx, id) {
     } }, isDone ? '✓ Erledigt' : 'Erledigt');
     showDoneNote(isDone);
     const todoOnly = h('div', null,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', time)),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Fällig am', date)), h('div', { class: 'grow' }, field('Uhrzeit (optional)', timeField)),
         h('div', { class: 'grow' }, field('Geschätzt', est))));
     // Einklappbar (standardmässig zu): Fällig am/Uhrzeit/Geschätzt, Wiederholung, Priorität, Tags, Fotos und Dokumente.
     // Die Kurzfassung neben dem Pfeil zeigt, was darin gesetzt ist.
