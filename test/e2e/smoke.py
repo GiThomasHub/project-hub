@@ -14,6 +14,7 @@ def jwt():
 
 tables = {'projects': {}, 'items': {}, 'attachments': {}, 'user_settings': {}, 'user_secrets': {}, 'github_repos': {}, 'llm_runs': {}, 'project_goals': {}}
 clock = [0]
+gh_calls = []
 def ts():
     clock[0] += 1
     return f'2026-12-07T10:00:00.{clock[0]:06d}+00:00'
@@ -35,6 +36,9 @@ def handle(route, request):
             return route.fulfill(status=201, body='')
     if '/functions/v1/llm' in url:
         return route.fulfill(status=200, content_type='application/json', body=json.dumps({'proposal_id': None, 'model': 'claude-sonnet-5-5', 'cost_usd': 0.01, 'proposal': {'summary': 'Test', 'findings': [{'type': 'risk', 'text': 'Risiko <b>fett</b>'}], 'new_items': [{'kind': 'todo', 'title': 'KI-Todo'}], 'edits': [], 'dropped': 0}}))
+    if '/functions/v1/github-sync' in url:
+        gh_calls.append(json.loads(request.post_data or '{}'))
+        return route.fulfill(status=200, content_type='application/json', body=json.dumps({'repos': 2, 'private': 1, 'ticked': 0, 'skipped': 0, 'pr_new': 1, 'pr_closed': 0, 'ci_denied': False}))
     if '/auth/v1/' in url:
         return route.fulfill(status=200, content_type='application/json', body='{}')
     return route.fulfill(status=404, body='')
@@ -496,6 +500,36 @@ def main():
             page.keyboard.press('Escape'); assert page.locator('#more-menu').is_hidden()
             page.click('.more-btn'); page.click('#more-menu a:has-text("Einstellungen")'); page.wait_for_selector('h1:has-text("Einstellungen")')
             assert page.locator('#more-menu').is_hidden() and page.locator('.more-btn.active').count() == 1
+            # GitHub: Facts, Filter, Grundraster als Todos, PR-Todo mit Link; Hintergrundabgleich höchstens alle 30 Minuten
+            alpha = [r for r in tables['projects'].values() if r['name'] == 'Alpha'][0]
+            tables['projects'][alpha['id']] = {**alpha, 'github_repo': 'o/app', 'show_links': True, 'server_ts': ts(), 'updated_at': '2099-01-01T00:00:00Z'}
+            facts = {'readme': True, 'claude_md': False, 'gitignore': True, 'ci': True, 'dependabot': False, 'env_committed': False, 'python': True, 'pyproject': True, 'uv': False, 'requirements': True, 'setup_sh': False}
+            repo0 = {'private': True, 'description': 'Test-App', 'hidden': False, 'archived': False, 'open_issues': 0, 'draft_prs': 0, 'ci_status': None, 'ci_url': None}
+            tables['github_repos'] = {'1': {**repo0, 'full_name': 'o/app', 'pushed_at': ts(), 'language': 'Python', 'open_prs': 2, 'draft_prs': 1, 'open_issues': 3, 'ci_status': 'failure', 'ci_url': 'javascript:alert(1)', 'facts': facts},
+                                      '2': {**repo0, 'full_name': 'o/alt', 'pushed_at': '2025-01-01T00:00:00Z', 'language': 'HTML', 'open_prs': 0, 'facts': None}}
+            tables['user_secrets'] = {'x': {'id': 'x', 'name': 'github_token'}}
+            tables['items']['pr1'] = {'id': '00000000-0000-4000-8000-00000000e001', 'kind': 'todo', 'title': 'PR app#7 prüfen: Neu', 'project_id': alpha['id'], 'github_pr': 'o/app#7', 'due_at': page.evaluate("(() => { const d = new Date(); d.setHours(0,0,0,0); return d.toISOString(); })()"), 'due_has_time': False, 'done': False, 'priority': 0, 'tags': [], 'sort_key': 'a1', 'deleted_at': None, 'updated_at': '2099-01-01T00:00:00Z', 'server_ts': ts()}
+            page.evaluate("localStorage.removeItem('ph:github:last')"); page.reload(); page.wait_for_timeout(1200)
+            assert len(gh_calls) == 1 and gh_calls[0]['today'].endswith('Z'), gh_calls
+            page.reload(); page.wait_for_timeout(800); assert len(gh_calls) == 1, 'Hintergrundabgleich zu häufig'
+            page.click('.more-btn'); page.click('#more-menu a:has-text("GitHub")'); page.wait_for_selector('.item:has-text("o/app")')
+            app_row = page.locator('main .item:has-text("o/app")')
+            assert '2 offene PRs (1 Draft)' in app_row.inner_text() and '3 Issues' in app_row.inner_text()
+            assert app_row.locator('a:has-text("CI rot")').get_attribute('href') == 'https://github.com/o/app/actions'  # nur GitHub-Adressen
+            page.click('.chip:has-text("Braucht Aufmerksamkeit (1)")'); assert page.locator('main .list > .item').count() == 1
+            page.click('.chip:has-text("Lange inaktiv (1)")'); assert 'o/alt' in page.locator('main .list').inner_text()
+            page.click('.chip:has-text("Alle (2)")'); page.click('.repo-grid summary')
+            assert 'pip/venv' in page.locator('.repo-grid').inner_text() and page.locator('.grid-miss').count() == 6, page.locator('.repo-grid').inner_text()
+            page.screenshot(path='/tmp/ph-github.png')
+            page.click('.repo-grid button'); page.wait_for_timeout(600)
+            assert len([r for r in tables['items'].values() if str(r['title']).startswith('app: ')]) == 6
+            page.wait_for_selector('.repo-grid button'); page.click('.repo-grid button'); page.wait_for_timeout(400)
+            assert len([r for r in tables['items'].values() if str(r['title']).startswith('app: ')]) == 6, 'Todos doppelt'
+            page.click('a:has-text("→ Alpha")'); page.wait_for_selector('h1:has-text("Alpha")')
+            assert page.locator('.repo-meta a:has-text("2 offene PRs")').count() == 1
+            assert page.locator('.item:has-text("PR app#7") a:has-text("PR öffnen")').get_attribute('href') == 'https://github.com/o/app/pull/7'
+            page.screenshot(path='/tmp/ph-prtodo.png')
+            for k in [k for k, r in tables['items'].items() if str(r['title']).startswith('app: ')]: tables['items'][k] = {**tables['items'][k], 'deleted_at': '2099-01-01T00:00:00Z', 'updated_at': '2099-01-01T00:00:00Z', 'server_ts': ts()}
             # Mobil-Layout
             page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(200)
             nav_box = page.locator('nav.nav').bounding_box()

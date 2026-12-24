@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { factsFromTree, ciFromRuns, eachLimit } from '../supabase/functions/_shared/repo_facts.js';
+import { planPrTodos, prTitle, todayFrom } from '../supabase/functions/_shared/pr_todos.js';
+import { HUB_BRANCH } from '../supabase/functions/_shared/github.js';
+import { evalGrid, repoMatches, prUrl } from '../src/js/repogrid.js';
+
+test('Facts: Dateien im Wurzelordner, Workflows, eingecheckte .env', () => {
+  const f = factsFromTree(['README.md', 'CLAUDE.md', 'docs/setup.sh', '.github/workflows/ci.yml', 'app/.env', '.env.example', 'uv.lock']);
+  assert.deepEqual([f.readme, f.claude_md, f.setup_sh, f.ci, f.dependabot, f.env_committed, f.env_example, f.python, f.uv], [true, true, false, true, false, true, true, true, true]);
+  assert.equal(factsFromTree(['.env.example', '.env.sample', 'src/env.js', '.envrc']).env_committed, false);
+  assert.equal(factsFromTree(['.env.production']).env_committed, true);
+});
+
+test('CI: nur der neuste Commit, pro Workflow der jüngste Lauf, rot gewinnt', () => {
+  const run = (id, sha, conclusion, status = 'completed') => ({ workflow_id: id, head_sha: sha, conclusion, status, html_url: `u${id}` });
+  assert.equal(ciFromRuns([run(1, 'b', 'success'), run(1, 'b', 'failure'), run(2, 'a', 'failure')]).status, 'success');
+  assert.deepEqual(ciFromRuns([run(1, 'b', 'success'), run(2, 'b', 'failure')]), { status: 'failure', url: 'u2' });
+  assert.equal(ciFromRuns([run(1, 'b', null, 'in_progress'), run(2, 'b', 'success')]).status, 'running');
+  assert.equal(ciFromRuns([run(1, 'b', 'skipped')]).status, null);
+  assert.equal(ciFromRuns([]).status, null);
+});
+
+test('eachLimit arbeitet alles ab und hält die Grenze ein', async () => {
+  let now = 0; let max = 0; const seen = [];
+  await eachLimit([1, 2, 3, 4, 5, 6, 7], 3, async (x) => { now++; max = Math.max(max, now); await new Promise((r) => setTimeout(r, 2)); seen.push(x); now--; });
+  assert.equal(seen.length, 7); assert.equal(max, 3);
+});
+
+const today = '2026-12-23T23:00:00.000Z';
+const repo = (full_name, prs, extra = {}) => ({ full_name, prs, complete: prs !== null, hidden: false, archived: false, ...extra });
+const pr = (number, extra = {}) => ({ number, title: `T${number}`, head: 'feat/x', ...extra });
+const item = (id, github_pr, extra = {}) => ({ id, github_pr, done: false, deleted_at: null, due_at: today, due_has_time: false, ...extra });
+const plan = (repos, items = [], projects = []) => planPrTodos({ repos, items, projects, today });
+
+test('Offener PR wird Todo mit heute, im Projekt des Repos (Drafts auch)', () => {
+  const { create } = plan([repo('O/Hub', [pr(3, { draft: true })])], [], [{ id: 'alt', github_repo: 'o/hub', status: 'archived' }, { id: 'p', github_repo: 'o/hub', status: 'active' }]);
+  assert.deepEqual(create, [{ github_pr: 'O/Hub#3', title: 'PR Hub#3 prüfen: T3', project_id: 'p', due_at: today }]);
+  assert.equal(plan([repo('o/r', [pr(1)])]).create[0].project_id, null);
+  assert.ok(prTitle('o/r', { number: 1, title: 'x'.repeat(900) }).length <= 500);
+});
+
+test('Kein Todo: schon bekannt (auch erledigt oder gelöscht), ausgeblendet, archiviert, eigener todo.md-PR', () => {
+  assert.equal(plan([repo('o/r', [pr(1), pr(2), pr(3)])], [item('a', 'o/r#1'), item('b', 'o/r#2', { done: true }), item('c', 'o/r#3', { deleted_at: 'x' })]).create.length, 0);
+  assert.equal(plan([repo('o/r', [pr(1)], { hidden: true }), repo('o/s', [pr(1)], { archived: true }), repo('o/t', [pr(1, { head: HUB_BRANCH })])]).create.length, 0);
+});
+
+test('Gemergte PRs werden abgehakt, aber nie bei unklarer Abfrage', () => {
+  const items = [item('zu', 'o/r#1'), item('offen', 'o/r#2'), item('fehler', 'o/x#1'), item('weg', 'o/weg#1'), item('viele', 'o/v#999')];
+  const r = plan([repo('o/r', [pr(2)]), repo('o/x', null), repo('o/v', [pr(1)], { complete: false })], items);
+  assert.deepEqual(r.close, ['zu']);
+});
+
+test('Noch offene PRs von gestern rücken auf heute, selbst geplante bleiben', () => {
+  const items = [item('gestern', 'o/r#1', { due_at: '2026-12-22T23:00:00.000Z' }), item('spaeter', 'o/r#2', { due_at: '2026-12-28T23:00:00.000Z' }), item('zeit', 'o/r#3', { due_at: '2026-12-22T15:00:00.000Z', due_has_time: true }), item('ohne', 'o/r#4', { due_at: null })];
+  assert.deepEqual(plan([repo('o/r', [pr(1), pr(2), pr(3), pr(4)])], items).roll, ['gestern']);
+});
+
+test('Tagesbeginn vom Gerät, unplausible Werte werden ersetzt', () => {
+  const now = new Date('2026-12-24T10:00:00Z');
+  assert.equal(todayFrom(today, now), today);
+  for (const bad of [undefined, 5, 'x', '2020-01-01T00:00:00Z', '2027-01-01T00:00:00Z']) assert.equal(todayFrom(bad, now), '2026-12-24T00:00:00.000Z');
+});
+
+test('Grundraster: Python-Prüfungen nur für Python, setup.sh sonst nicht verlangt', () => {
+  const facts = factsFromTree(['README.md', 'CLAUDE.md', '.gitignore', '.github/workflows/ci.yml', '.github/dependabot.yml', 'src/app.js']);
+  const js = evalGrid({ language: 'JavaScript', facts });
+  assert.deepEqual([js.ok, js.total, js.checks.some((c) => c.key === 'setup_sh')], [6, 6, false]);
+  const py = evalGrid({ language: null, facts: factsFromTree(['README.md', 'requirements.txt', '.env']) });
+  assert.equal(py.total, 11);
+  assert.match(py.checks.find((c) => c.key === 'uv').hint, /pip/);
+  assert.equal(py.checks.find((c) => c.key === 'env_safe').ok, false);
+  assert.equal(evalGrid({ facts: null }), null);
+});
+
+test('Filter und PR-Adresse', () => {
+  const now = new Date('2026-12-24T10:00:00Z'); const linked = new Map([['o/a', {}]]);
+  const m = (r, f) => repoMatches({ full_name: 'o/a', open_prs: 0, open_issues: 0, pushed_at: '2026-12-01T00:00:00Z', ...r }, f, linked, now);
+  assert.deepEqual([m({}, 'attention'), m({ open_prs: 1 }, 'attention'), m({ open_issues: 1 }, 'attention'), m({ ci_status: 'failure' }, 'attention'), m({ open_prs: 1, archived: true }, 'attention')], [false, true, true, true, false]);
+  assert.deepEqual([m({}, 'noproject'), m({ full_name: 'o/b' }, 'noproject'), m({}, 'inactive'), m({ pushed_at: '2026-06-01T00:00:00Z' }, 'inactive')], [false, true, false, true]);
+  assert.equal(prUrl('o/r#12'), 'https://github.com/o/r/pull/12');
+  for (const bad of [null, 'x', 'o/r#1/../../evil', 'javascript:alert(1)']) assert.equal(prUrl(bad), null);
+});

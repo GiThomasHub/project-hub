@@ -50,7 +50,7 @@ export async function renderSettings(root, ctx) {
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Modell', tier)), h('div', { class: 'grow' }, field('Aufwand', effort)), h('div', { class: 'grow' }, field('Monatsbudget (USD)', budget))),
       spent !== null && h('p', { class: 'muted small' }, `Verbrauch diesen Monat (Schätzung): ${spent.toFixed(2)} USD`),
       h('button', { class: 'primary', onclick: async () => { try { await app.actions.saveSettings({ llm_tier: tier.value, llm_effort: effort.value, monthly_budget_usd: Math.max(0, Math.min(1000, +budget.value || 0)) }); toast('Gespeichert', 'ok'); } catch (e) { toast(e.message, 'error'); } } }, 'Speichern')),
-    keyCard('github_token', 'GitHub-Token', 'github_pat_…', 'Fine-grained Token, nur für die gewünschten Repos: Contents R/W, Pull requests R/W, Metadata R. todo.md wird nie auf den Standardbranch geschrieben, sondern auf project-hub/todo mit Draft-PR.'),
+    keyCard('github_token', 'GitHub-Token', 'github_pat_…', 'Fine-grained Token, nur für die gewünschten Repos: Contents R/W, Pull requests R/W, Actions R (für den CI-Status), Metadata R. todo.md wird nie auf den Standardbranch geschrieben, sondern auf project-hub/todo mit Draft-PR.'),
     h('div', { class: 'card' }, h('h3', null, 'Daten'),
       h('div', { class: 'row' },
         h('button', { onclick: async () => {
