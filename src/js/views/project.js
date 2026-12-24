@@ -8,6 +8,8 @@ import { projectMailText, sendByEmail } from '../mail.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
+import { linkIcon, openClaudeCode } from '../components.js';
+import { linkLabel, claudeCodeUrl } from '../claude.js';
 import { isRepoName } from '../validate.js';
 
 export function renderProject(root, ctx, id) {
@@ -131,7 +133,7 @@ function linksCard(ctx, p) {
   for (const [i, l] of links.entries()) {
     const u = safeUrl(l.url);
     if (!u) continue;
-    rows.push(h('div', { class: 'row' }, iconEl('link'), h('a', { class: 'grow', href: u, target: '_blank', rel: 'noopener noreferrer' }, l.title || u),
+    rows.push(h('div', { class: 'row' }, linkIcon(u), h('a', { class: 'grow', href: u, target: '_blank', rel: 'noopener noreferrer' }, linkLabel(l)),
       h('button', { class: 'icon-btn', 'aria-label': 'Link entfernen', onclick: async () => { await app.actions.updateProject(p.id, { links: links.filter((_, j) => j !== i) }); await app.reload(); } }, '✕')));
   }
   const url = h('input', { placeholder: 'https://…', type: 'url' }); const title = h('input', { placeholder: 'Titel (optional)', maxlength: 100 });
@@ -141,7 +143,8 @@ function linksCard(ctx, p) {
     if (links.length >= 50) return toast('Maximal 50 Links', 'error');
     await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
   } }, '+ Link'));
-  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add);
+  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add,
+    claudeCodeUrl(p) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => openClaudeCode(p, null) }, iconEl('chat', { size: 16 }), ' Repo in Claude Code öffnen')));
 }
 
 // Gruppen-Filterleiste für Checkliste/Notizen: Alle/Allgemein/je Gruppe, "+ Gruppe" zum Anlegen,

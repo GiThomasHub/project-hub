@@ -506,6 +506,26 @@ def main():
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Horizontales Scrollen auf Mobil'
             page.screenshot(path='/tmp/ph-mobile.png')
             page.set_viewport_size({'width': 1200, 'height': 900}); page.click('.nav a[data-href="#/overview"]'); page.screenshot(path='/tmp/ph-desktop.png')
+            # Claude: Link pro Todo mit Symbol, Todo mit vorbelegtem Prompt in Claude Code öffnen, ohne Inhalt bei geheimen Projekten
+            al = [r for r in tables['projects'].values() if r['name'] == 'Alpha'][0]; secret0 = al.get('is_secret', False)
+            def set_alpha(**kw):
+                cur = tables['projects'][al['id']]; tables['projects'][al['id']] = {**cur, **kw, 'updated_at': f"2099-01-01T00:00:{clock[0] % 60:02d}Z", 'server_ts': ts()}
+                page.reload(); page.wait_for_timeout(700)
+            page.evaluate(f"location.hash = '#/project/{al['id']}'"); set_alpha(github_repo='o/app', is_secret=False)
+            page.evaluate("window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; 0")
+            page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.wait_for_selector('.modal')
+            page.click('.modal button:has-text("In Claude Code öffnen")')
+            u = page.evaluate('window.__o[0]'); assert u.startswith('https://claude.ai/code?repositories=o%2Fapp&prompt=') and 'Erstes%20Todo' in u, u
+            page.click('.modal .toggle'); page.fill('.link-edit input[type=url]', 'javascript:alert(1)'); page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_timeout(200)
+            assert page.locator('.modal').count() == 1, 'ungültiger Link darf nicht gespeichert werden'
+            page.fill('.link-edit input[type=url]', 'https://claude.ai/chat/abc'); page.locator('.link-edit').scroll_into_view_if_needed(); page.screenshot(path='/tmp/ph-claude.png')
+            page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_selector('.link-badge:has-text("Claude-Chat")')
+            assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['links'] == [{'url': 'https://claude.ai/chat/abc', 'title': ''}]
+            page.screenshot(path='/tmp/ph-claude2.png')
+            set_alpha(is_secret=True); page.evaluate("window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; 0")
+            page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.click('.modal button:has-text("In Claude Code öffnen")')
+            assert page.evaluate('window.__o[0]') == 'https://claude.ai/code?repositories=o%2Fapp'
+            page.keyboard.press('Escape'); set_alpha(is_secret=secret0, github_repo=al.get('github_repo'))
             # Handy: drei Erfassen-Buttons, Detailkarte vollständig sichtbar und ohne seitliches Scrollen
             mob = b.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, service_workers='block')
             mob.route(f'{SB}/**', handle)

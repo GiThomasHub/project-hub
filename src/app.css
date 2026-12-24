@@ -189,6 +189,8 @@ textarea.title-input { min-height: 42px; max-height: 40vh; resize: none; overflo
 .md p { margin: .3rem 0; } .md ul, .md ol { margin: .3rem 0; padding-left: 1.3rem; } .md blockquote { margin: .3rem 0; padding-left: .8rem; border-left: 3px solid var(--line); color: var(--muted); }
 .md code { background: var(--bg); padding: 1px 4px; border-radius: 4px; } .md .md-check { list-style: none; padding-left: .2rem; }
 .proposal { border-left: 3px solid var(--accent); padding-left: 10px; margin: 8px 0; }
+.link-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; color: inherit; } .link-badge:hover { border-color: var(--accent); }
+.link-row { flex-wrap: nowrap; margin-bottom: 6px; } .link-row a { overflow-wrap: anywhere; min-width: 0; }
 .finding { display: flex; gap: 8px; padding: 4px 0; } .finding .badge { flex: none; }
 .attach { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
 .attach img { max-width: 72px; max-height: 56px; border-radius: 6px; }

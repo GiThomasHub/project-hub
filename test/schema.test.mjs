@@ -11,6 +11,7 @@ test('Migrationen: Spalten aus create table und add column werden erkannt', () =
   assert.ok(s.project_groups.includes('project_id'));
   for (const c of ['parent_id', 'title', 'target_date', 'done', 'sort_key']) assert.ok(s.project_goals.includes(c), c);
   assert.ok(s.items.includes('goal_id'));
+  assert.ok(s.items.includes('links'));
   for (const c of ['show_timeline', 'timeline_subgoals']) assert.ok(s.projects.includes(c), c);
   assert.ok(!s.items.includes('check'));
 });
