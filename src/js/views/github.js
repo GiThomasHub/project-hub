@@ -1,31 +1,46 @@
 import { h, mount, toast } from '../ui.js';
 import { iconEl } from '../icons.js';
+import { repoCache, loadRepos, runGithubSync } from '../repos.js';
+import { evalGrid, repoMatches, REPO_FILTERS } from '../repogrid.js';
+import { formatDate } from '../util.js';
+
+const ext = (href, cls, ...kids) => h('a', { href, class: cls, target: '_blank', rel: 'noopener noreferrer' }, ...kids);
+const CI = { success: ['CI ok', 'badge ok'], failure: ['CI rot', 'badge overdue'], running: ['CI läuft', 'badge today'] };
+
+// Kennzahlen eines Repos als verlinkte Badges (auch in der Links-Karte des Projekts verwendet)
+export function repoBadges(r) {
+  const base = `https://github.com/${r.full_name}`;
+  const ci = CI[r.ci_status];
+  return [
+    r.open_prs > 0 && ext(`${base}/pulls`, 'badge today', `${r.open_prs} ${r.open_prs === 1 ? 'offener PR' : 'offene PRs'}${r.draft_prs ? ` (${r.draft_prs} Draft)` : ''}`),
+    r.open_issues > 0 && ext(`${base}/issues`, 'badge', `${r.open_issues} ${r.open_issues === 1 ? 'Issue' : 'Issues'}`),
+    ci && ext(String(r.ci_url || '').startsWith('https://github.com/') ? r.ci_url : `${base}/actions`, ci[1], ci[0]),
+  ];
+}
 
 export async function renderGithub(root, ctx, force = false) {
   const { app, api } = ctx;
-  const f = ctx.filters.github ||= { showHidden: false };
+  const f = repoCache(ctx);
   // Repo-Liste nur beim ersten Öffnen laden (oder nach «Aktualisieren»); automatische Neuzeichnungen (Sync) nutzen den Zwischenspeicher,
   // sonst flackert die Seite bei jedem Sync mit «Lade …».
   if (!f.loaded || force) {
     if (!f.loaded) mount(root, h('h1', null, 'GitHub'), h('p', { class: 'muted' }, 'Lade …'));
-    try {
-      f.repos = await api.select('github_repos?select=*&order=pushed_at.desc.nullslast&limit=300');
-      f.hasToken = (await api.select('user_secrets?select=name&name=eq.github_token')).length > 0;
-      f.loaded = true;
-    } catch { toast('GitHub-Daten nicht ladbar (offline?)', 'error'); f.repos ||= []; f.hasToken ||= false; }
+    try { await loadRepos(ctx); } catch { toast('GitHub-Daten nicht ladbar (offline?)', 'error'); }
   }
-  const repos = f.repos; const hasToken = f.hasToken;
+  const { repos, hasToken } = f;
   const linked = new Map(app.S.projects.filter((p) => p.github_repo).map((p) => [p.github_repo, p]));
   const hiddenCount = repos.filter((r) => r.hidden).length;
-  const visible = repos.filter((r) => f.showHidden || !r.hidden);
+  const shown = repos.filter((r) => f.showHidden || !r.hidden);
+  const visible = shown.filter((r) => repoMatches(r, f.filter, linked));
   const privateCount = repos.filter((r) => r.private).length;
 
   const refresh = h('button', { class: 'primary', onclick: async (e) => {
     e.target.disabled = true; e.target.textContent = 'Aktualisiere …';
     try {
-      const r = await api.fn('github-sync', {});
-      toast(`${r.repos} Repos (${r.private} privat), ${r.ticked} Todos abgehakt${r.skipped ? `, ${r.skipped} Repo(s) übersprungen` : ''}`, 'ok');
-      await app.reload(); await renderGithub(root, ctx, true);
+      const r = await runGithubSync(ctx);
+      f.ciDenied = !!r.ci_denied;
+      toast([`${r.repos} Repos (${r.private} privat)`, r.pr_new && `${r.pr_new} PR-Todos neu`, r.pr_closed && `${r.pr_closed} PR-Todos erledigt`, r.ticked && `${r.ticked} Todos abgehakt`, r.skipped && `${r.skipped} Repo(s) übersprungen`].filter(Boolean).join(', '), 'ok');
+      await ctx.sync.sync(); await app.reload(); await renderGithub(root, ctx, true);
     } catch (err) { toast(err.message, 'error'); e.target.disabled = false; e.target.textContent = 'Aktualisieren'; }
   } }, 'Aktualisieren');
 
@@ -34,17 +49,45 @@ export async function renderGithub(root, ctx, force = false) {
     catch (err) { toast(err.message, 'error'); }
   };
 
+  // Offene Punkte des Grundrasters als Todos ins verknüpfte Projekt; gleiche offene Todos nicht doppelt anlegen
+  const addTodos = async (r, p, checks) => {
+    const have = new Set(app.itemsOf(p.id, 'todo').filter((t) => !t.done).map((t) => t.title));
+    const fresh = checks.map((c) => `${r.full_name.split('/')[1]}: ${c.todo}`).filter((t) => !have.has(t));
+    for (const title of fresh) await app.actions.createItem({ kind: 'todo', title, project_id: p.id });
+    toast(fresh.length ? `${fresh.length} ${fresh.length === 1 ? 'Todo' : 'Todos'} in «${p.name}» angelegt` : 'Schon als Todo vorhanden', fresh.length ? 'ok' : 'info');
+  };
+
+  const grid = (r, p) => {
+    const g = evalGrid(r);
+    if (!g) return null;
+    const missing = g.checks.filter((c) => !c.ok);
+    return h('details', { class: 'repo-grid', open: f.open.has(r.full_name) || null, ontoggle: (e) => { if (e.target.open) f.open.add(r.full_name); else f.open.delete(r.full_name); } },
+      h('summary', { class: 'muted small' }, `Grundraster ${g.ok}/${g.total}`),
+      h('ul', null, g.checks.map((c) => h('li', { class: c.ok ? 'grid-ok' : 'grid-miss' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '○'), ' ', c.label, h('span', { class: 'sr-only' }, c.ok ? ' vorhanden' : ' fehlt'), c.hint && h('span', { class: 'muted' }, ` – ${c.hint}`)))),
+      missing.length > 0 && (p
+        ? h('button', { type: 'button', onclick: () => addTodos(r, p, missing) }, `${missing.length} ${missing.length === 1 ? 'offenen Punkt als Todo' : 'offene Punkte als Todos'} anlegen`)
+        : h('p', { class: 'muted small' }, 'Mit einem Projekt verknüpft lassen sich offene Punkte als Todos anlegen.')));
+  };
+
+  const row = (r) => {
+    const p = linked.get(r.full_name);
+    return h('li', { class: `item${r.hidden ? ' repo-hidden' : ''}` }, h('div', { class: 'grow' },
+      ext(`https://github.com/${r.full_name}`, null, r.full_name), ' ', r.private ? h('span', { class: 'badge' }, 'privat') : null, r.archived ? h('span', { class: 'badge' }, 'archiviert') : null,
+      r.description && h('div', { class: 'muted small' }, r.description),
+      h('div', { class: 'meta' }, repoBadges(r), r.facts?.env_committed && h('span', { class: 'badge overdue' }, '.env eingecheckt'),
+        r.language && h('span', null, r.language), r.pushed_at && h('span', null, `Letzter Push ${formatDate(r.pushed_at)}`)),
+      grid(r, p)),
+      p ? h('a', { href: `#/project/${p.id}` }, `→ ${p.name}`) : h('button', { onclick: async () => { const np = await app.actions.createProject({ name: r.full_name.split('/')[1], github_repo: r.full_name }); await app.reload(); location.hash = `#/project/${np.id}`; } }, 'Als Projekt anlegen'),
+      h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye')));
+  };
+
   mount(root, h('div', { class: 'row between' }, h('h1', null, 'GitHub'), hasToken ? refresh : h('a', { href: '#/settings' }, 'Token hinterlegen →')),
-    !hasToken && h('p', { class: 'muted' }, 'Hinterlege in den Einstellungen einen fine-grained Token (Contents: Read and write, Pull requests: Read and write, Metadata: Read) für die gewünschten Repos.'),
+    !hasToken && h('p', { class: 'muted' }, 'Hinterlege in den Einstellungen einen fine-grained Token (Contents: Read and write, Pull requests: Read and write, Actions: Read, Metadata: Read) für die gewünschten Repos.'),
     hasToken && repos.length > 0 && privateCount === 0 && h('p', { class: 'badge today' }, 'Es werden nur öffentliche Repos angezeigt. Erstelle den Token mit «All repositories» oder wähle die privaten Repos aus (Einstellungen).'),
+    f.ciDenied && h('p', { class: 'muted small' }, 'CI-Status fehlt: Der Token braucht zusätzlich «Actions: Read».'),
+    repos.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': 'Repos filtern' }, REPO_FILTERS.map(([k, label]) =>
+      h('button', { type: 'button', class: `chip${f.filter === k ? ' active' : ''}`, 'aria-pressed': String(f.filter === k), onclick: () => { f.filter = k; renderGithub(root, ctx); } }, `${label} (${shown.filter((r) => repoMatches(r, k, linked)).length})`))),
     hiddenCount > 0 && h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { f.showHidden = !f.showHidden; renderGithub(root, ctx); } }, `${f.showHidden ? '▾' : '▸'} Ausgeblendete anzeigen (${hiddenCount})`)),
-    h('div', { class: 'card' }, visible.length ? h('ul', { class: 'list' }, visible.map((r) => {
-      const p = linked.get(r.full_name);
-      return h('li', { class: `item${r.hidden ? ' repo-hidden' : ''}` }, h('div', { class: 'grow' },
-        h('a', { href: `https://github.com/${r.full_name}`, target: '_blank', rel: 'noopener noreferrer' }, r.full_name), ' ', r.private ? h('span', { class: 'badge' }, 'privat') : null,
-        r.description && h('div', { class: 'muted small' }, r.description),
-        h('div', { class: 'meta' }, r.pushed_at && h('span', null, `Letzter Push ${new Date(r.pushed_at).toLocaleDateString('de-CH')}`))),
-        p ? h('a', { href: `#/project/${p.id}` }, `→ ${p.name}`) : h('button', { onclick: async () => { const np = await app.actions.createProject({ name: r.full_name.split('/')[1], github_repo: r.full_name }); await app.reload(); location.hash = `#/project/${np.id}`; } }, 'Als Projekt anlegen'),
-        h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye')));
-    })) : h('p', { class: 'empty' }, repos.length ? 'Alle Repos sind ausgeblendet.' : 'Noch keine Repos geladen. «Aktualisieren» drücken.')));
+    h('div', { class: 'card' }, visible.length ? h('ul', { class: 'list' }, visible.map(row))
+      : h('p', { class: 'empty' }, !repos.length ? 'Noch keine Repos geladen. «Aktualisieren» drücken.' : shown.length ? 'Kein Repo passt zu diesem Filter.' : 'Alle Repos sind ausgeblendet.')));
 }

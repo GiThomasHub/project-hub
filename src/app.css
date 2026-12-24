@@ -204,6 +204,13 @@ textarea.title-input { min-height: 42px; max-height: 40vh; resize: none; overflo
 .toast.show { pointer-events: auto; }
 textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; }
 .repo-hidden { opacity: .55; }
+/* GitHub: verlinkte Kennzahlen und Grundraster */
+.badge.ok { color: var(--ok); border-color: var(--ok); } a.badge { text-decoration: none; color: inherit; } a.badge.ok { color: var(--ok); } a.badge.today { color: var(--warn); } a.badge.overdue { color: var(--danger); }
+a.badge:hover { border-color: var(--accent); }
+.repo-grid { margin-top: 6px; } .repo-grid ul { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 2px 14px; font-size: .88rem; }
+.grid-ok { color: var(--ok); } .grid-miss { color: var(--text); }
+.repo-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 28px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .note-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Einklappbarer Bereich in der Detailkarte */

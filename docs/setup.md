@@ -37,7 +37,7 @@ Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die ve
 
 ## 6. In der App (Einstellungen)
 - **Claude-API-Key** (console.anthropic.com) speichern. Er wird im Vault verschlüsselt und nie zurückgegeben. Monatsbudget setzen.
-- **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Metadata R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
+- **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Actions R (für den CI-Status), Metadata R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
 
 ## Updates mit neuer Migration
 1. Neue Datei aus `supabase/migrations/` im Supabase SQL Editor ausführen (**vor** dem Merge).
@@ -46,7 +46,10 @@ Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die ve
 
 Geprüft werden nur Tabellen und Spalten, nicht Constraints, Policies, Trigger, Funktionen oder Edge Functions.
 
+Ändert ein PR auch Edge Functions (Ordner `supabase/functions/`), diese nach der Migration neu deployen: `supabase functions deploy <name>`.
+
 ## Betrieb
+- **GitHub**: Abgleich beim Öffnen und danach höchstens alle 30 Minuten, oder sofort über «Aktualisieren». Offene Pull Requests werden Todos mit Fälligkeit heute und haken sich ab, sobald der PR gemerged oder geschlossen ist. Ausgeblendete und archivierte Repos sowie der eigene `todo.md`-PR erzeugen keine Todos.
 - **Offline**: Änderungen werden lokal gespeichert und später gesendet. Anhänge brauchen eine Verbindung.
 - **Version**: Der Footer zeigt Version und Stand des letzten Deployments (`version.json`, wird vom Deploy-Workflow geschrieben).
 - **Sync**: beim Öffnen, bei Fokus, bei Netzwechsel und alle 60 Sekunden.

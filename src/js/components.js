@@ -1,6 +1,7 @@
 import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './ui.js';
 import { iconEl } from './icons.js';
 import { byTarget } from './timeline.js';
+import { prUrl } from './repogrid.js';
 import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { itemMailText, sendByEmail } from './mail.js';
@@ -36,6 +37,7 @@ export function itemRow(ctx, it, { showProject = false, handle = false, showGoal
       h('div', { class: 'meta' },
         it.due_at && h('span', { class: `badge ${bucket}` }, iconEl('clock', { size: 14 }), ` ${formatDue(it.due_at, it.due_has_time)}`),
         showGoal && it.goal_id && app.goalById(it.goal_id) && h('span', { class: 'badge', title: 'Ziel' }, iconEl('flag', { size: 14 }), ` ${app.goalById(it.goal_id).title}`),
+        prUrl(it.github_pr) && h('a', { class: 'badge', href: prUrl(it.github_pr), target: '_blank', rel: 'noopener noreferrer', title: `${it.github_pr} auf GitHub öffnen` }, iconEl('branch', { size: 14 }), ' PR öffnen'),
         it.priority > 0 && h('span', { class: `badge prio${it.priority}` }, PRIO[it.priority]),
         it.recur && it.recur !== 'none' && h('span', { title: it.recur === 'weekly' ? 'Wiederholt sich wöchentlich' : 'Wiederholt sich monatlich' }, iconEl('repeat', { size: 14 }), it.recur === 'weekly' ? ' wöchentlich' : ' monatlich'),
         showProject && h('span', null, p ? [projectIcon(p, { size: 14 }), ' ', p.name] : [iconEl('lock', { size: 14 }), ' privat']),
