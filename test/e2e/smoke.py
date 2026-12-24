@@ -485,6 +485,30 @@ def main():
             assert 'Beta' in page.locator('[data-tile="goals"]').inner_text() and 'Doku' not in page.locator('[data-tile="goals"]').inner_text()
             assert page.locator('.week-day').count() == 7 and page.locator('.week-day.today').count() == 1
             page.screenshot(path='/tmp/ph-hub.png')
+            # Favoriten: Stern setzt das Projekt in eine eigene Tabelle (nur dort) und im Hub/in der Auswahl nach vorn
+            page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('h1:has-text("Projekte")')
+            assert page.locator('.fav-title').count() == 0
+            page.click('button[aria-label="Als Favorit markieren: Alpha"]'); page.wait_for_selector('[data-zone="favorites"] .item:has-text("Alpha")')
+            assert page.locator('.item:has-text("Alpha")').count() == 1
+            assert [r for r in tables['projects'].values() if r['name'] == 'Alpha'][0]['is_favorite'] is True
+            page.screenshot(path='/tmp/ph-fav.png')
+            page.click('[data-zone="favorites"] a:has-text("Alpha")'); page.wait_for_selector('h1:has-text("Alpha")')
+            assert page.locator('.fav-btn.on').count() == 1
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Hub")'); assert page.locator('.hub-project .fav-mark').count() == 1
+            # Schnellbuttons: Vorrang vor dem Text, Uhrzeit bleibt; bei Notizen inaktiv; nach «weiter» zurückgesetzt
+            page.click('.fab'); q = page.locator('.modal.sm textarea'); q.fill('Datumstest heute 17:30')
+            assert page.locator('.quick-days .active').get_attribute('data-day') == '0'
+            assert '★ Alpha' in page.locator('.modal.sm select[aria-label="Zuordnung"]').inner_text()
+            page.click('.quick-days [data-day="2"]'); assert page.locator('.quick-days .active').get_attribute('data-day') == '2'
+            page.screenshot(path='/tmp/ph-quickday.png')
+            page.click('.modal.sm button:has-text("Erfassen + weiter")'); page.wait_for_timeout(300)
+            assert page.locator('.quick-days .active').count() == 0
+            q.fill('Idee /notiz'); assert page.locator('.quick-days .chip:disabled').count() == 3
+            page.keyboard.press('Escape'); page.wait_for_timeout(200)
+            dt = [r for r in tables['items'].values() if r['title'] == 'Datumstest'][0]
+            exp = page.evaluate("(() => { const d = new Date(); d.setDate(d.getDate() + 2); d.setHours(17, 30, 0, 0); return d.toISOString(); })()")
+            assert dt['due_at'][:16] == exp[:16] and dt['due_has_time'] is True, dt
+            page.click('.brand'); page.wait_for_selector('h1:has-text("Hub")')
             # Kachel ausblenden, bleibt nach Neuladen
             page.click('.hub-config summary'); page.locator('.hub-config label:has-text("Diese Woche") input').uncheck(); page.wait_for_timeout(200)
             assert page.locator('.week-strip').count() == 0
@@ -525,6 +549,8 @@ def main():
             mb = m.locator('#more-menu').bounding_box(); vp = m.viewport_size
             assert mb['x'] >= 0 and mb['x'] + mb['width'] <= vp['width'] and mb['y'] >= 0, mb
             assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), ('Hub scrollt seitlich', m.evaluate('document.documentElement.scrollWidth'), m.evaluate('[...document.querySelectorAll("main *")].filter(e=>e.getBoundingClientRect().right>window.innerWidth+1).slice(0,6).map(e=>e.className||e.tagName)'))
+            # innerWidth wächst beim Herauszoomen mit: darum gegen die Gerätebreite und den Zoomfaktor prüfen
+            zoom = m.evaluate('[window.innerWidth, window.visualViewport.scale]'); assert zoom[0] == vp['width'] and abs(zoom[1] - 1) < 0.01, ('Hub ist herausgezoomt', zoom)
             m.screenshot(path='/tmp/ph-hub-mobile.png')
             m.locator('#more-menu a:has-text("GitHub")').tap(); m.wait_for_selector('h1:has-text("GitHub")'); assert m.locator('#more-menu').is_hidden()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
