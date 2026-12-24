@@ -1,8 +1,9 @@
 import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './ui.js';
 import { iconEl } from './icons.js';
 import { byTarget } from './timeline.js';
-import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput, safeUrl } from './util.js';
+import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
+import { safeUrl } from './util.js';
 import { claudeKind, claudeCodeUrl, linkLabel } from './claude.js';
 import { itemMailText, sendByEmail } from './mail.js';
 import { todosToMarkdown } from './export.js';

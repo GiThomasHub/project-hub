@@ -1,5 +1,5 @@
 import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl, tabList } from '../ui.js';
-import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog, linkIcon, openClaudeCode } from '../components.js';
+import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { timelineCard } from './timeline.js';
@@ -8,6 +8,7 @@ import { projectMailText, sendByEmail } from '../mail.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
+import { linkIcon, openClaudeCode } from '../components.js';
 import { linkLabel, claudeCodeUrl } from '../claude.js';
 import { isRepoName } from '../validate.js';
 
@@ -126,7 +127,7 @@ function linksCard(ctx, p) {
   const links = Array.isArray(p.links) ? p.links : [];
   const rows = [];
   const unlink = (field, what) => h('button', { class: 'icon-btn', title: `${what} entfernen`, 'aria-label': `${what} entfernen`, onclick: async () => { await app.actions.updateProject(p.id, { [field]: null }); await app.reload(); toast(`${what} entfernt`, 'ok'); } }, '✕');
-  if (p.github_repo) rows.push(h('div', { class: 'row' }, iconEl('code'), h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), claudeCodeUrl(p) && h('button', { type: 'button', class: 'icon-btn', title: 'Repo in Claude Code öffnen', 'aria-label': 'Repo in Claude Code öffnen', onclick: () => openClaudeCode(p, null) }, iconEl('chat')), unlink('github_repo', 'GitHub-Verknüpfung')));
+  if (p.github_repo) rows.push(h('div', { class: 'row' }, iconEl('code'), h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), unlink('github_repo', 'GitHub-Verknüpfung')));
   if (p.pc_folder) rows.push(h('div', { class: 'row' }, iconEl('folder'), h('span', { class: 'kbd grow' }, p.pc_folder),
     h('button', { class: 'icon-btn', title: 'Pfad kopieren', 'aria-label': 'Pfad kopieren', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, iconEl('clipboard')), unlink('pc_folder', 'Ordner')));
   for (const [i, l] of links.entries()) {
@@ -142,7 +143,8 @@ function linksCard(ctx, p) {
     if (links.length >= 50) return toast('Maximal 50 Links', 'error');
     await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
   } }, '+ Link'));
-  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add);
+  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add,
+    claudeCodeUrl(p) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => openClaudeCode(p, null) }, iconEl('chat', { size: 16 }), ' Repo in Claude Code öffnen')));
 }
 
 // Gruppen-Filterleiste für Checkliste/Notizen: Alle/Allgemein/je Gruppe, "+ Gruppe" zum Anlegen,
