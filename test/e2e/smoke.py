@@ -512,19 +512,6 @@ def main():
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Horizontales Scrollen auf Mobil'
             page.screenshot(path='/tmp/ph-mobile.png')
             page.set_viewport_size({'width': 1200, 'height': 900}); page.click('.nav a[data-href="#/overview"]'); page.screenshot(path='/tmp/ph-desktop.png')
-            # Hub-Connector: Schlüssel nur einmal sichtbar, an den Server geht nur der Hash; Zugang entziehbar
-            page.click('.more-btn'); page.click('#more-menu a:has-text("Einstellungen")'); page.wait_for_selector('.connector')
-            page.click('.connector button:has-text("Zugang erstellen")'); page.wait_for_selector('.modal input[aria-label="Schlüssel"]')
-            key = page.locator('.modal input[aria-label="Schlüssel"]').input_value(); assert re.fullmatch(r'phub_[A-Za-z0-9_-]{43}', key), key
-            assert page.locator('.modal input[aria-label="Adresse"]').input_value() == f'{SB}/functions/v1/mcp'
-            import hashlib
-            assert tables['mcp_tokens']['k1']['token_hash'] == hashlib.sha256(key.encode()).hexdigest() and key not in json.dumps(tables['mcp_tokens'])
-            page.screenshot(path='/tmp/ph-connector.png')
-            page.click('.modal button:has-text("Fertig")'); page.wait_for_selector('.connector .item:has-text("Claude")'); assert key not in page.content()
-            page.locator('.connector').screenshot(path='/tmp/ph-connector2.png')
-            page.click('.connector button:has-text("Entziehen")'); page.click('.modal button:has-text("Entziehen")'); page.wait_for_selector('.connector :text("Noch kein Zugang")')
-            assert tables['mcp_tokens'] == {}
-            page.click('.nav a[data-href="#/overview"]')
             # Handy: drei Erfassen-Buttons, Detailkarte vollständig sichtbar und ohne seitliches Scrollen
             mob = b.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, service_workers='block')
             mob.route(f'{SB}/**', handle)
@@ -584,6 +571,19 @@ def main():
             m.screenshot(path='/tmp/ph-keyboard.png')
             mob.close()
             # KI
+            # Hub-Connector: Schlüssel nur einmal sichtbar, an den Server geht nur der Hash; Zugang entziehbar
+            page.click('.more-btn'); page.click('#more-menu a:has-text("Einstellungen")'); page.wait_for_selector('.connector')
+            page.click('.connector button:has-text("Zugang erstellen")'); page.wait_for_selector('.modal input[aria-label="Schlüssel"]')
+            key = page.locator('.modal input[aria-label="Schlüssel"]').input_value(); assert re.fullmatch(r'phub_[A-Za-z0-9_-]{43}', key), key
+            assert page.locator('.modal input[aria-label="Adresse"]').input_value() == f'{SB}/functions/v1/mcp'
+            import hashlib
+            assert tables['mcp_tokens']['k1']['token_hash'] == hashlib.sha256(key.encode()).hexdigest() and key not in json.dumps(tables['mcp_tokens'])
+            page.screenshot(path='/tmp/ph-connector.png')
+            page.click('.modal button:has-text("Fertig")'); page.wait_for_selector('.connector .item:has-text("Claude")'); assert key not in page.content()
+            page.locator('.connector').screenshot(path='/tmp/ph-connector2.png')
+            page.click('.connector button:has-text("Entziehen")'); page.click('.modal button:has-text("Entziehen")'); page.wait_for_selector('.connector :text("Noch kein Zugang")')
+            assert tables['mcp_tokens'] == {}
+            page.click('.nav a[data-href="#/overview"]')
             page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('.tabs [role=tab]:has-text("KI")')
             page.click('button:has-text("Challenge me")'); page.wait_for_selector('.finding')
             assert page.locator('.finding b').count() == 0
