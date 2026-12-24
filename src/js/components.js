@@ -14,6 +14,13 @@ export const safeFileName = (n) => String(n).normalize('NFKD').replace(/[^A-Za-z
 
 const PRIO = ['', '!', '!!'];
 
+// Stern wie bei GitHub: markiert ein Projekt als Favorit (auf allen Geräten gleich)
+export function favoriteButton(ctx, p) {
+  const label = p.is_favorite ? 'Favorit entfernen' : 'Als Favorit markieren';
+  return h('button', { type: 'button', class: `icon-btn fav-btn${p.is_favorite ? ' on' : ''}`, title: label, 'aria-label': `${label}: ${p.name}`, 'aria-pressed': String(!!p.is_favorite),
+    onclick: async () => { await ctx.app.actions.updateProject(p.id, { is_favorite: !p.is_favorite }); await ctx.app.reload(); } }, iconEl('star'));
+}
+
 export function mdBox(text) { return h('div', { class: 'md', html: renderMarkdown(text) }); }
 
 export function itemRow(ctx, it, { showProject = false, handle = false, showGoal = false } = {}) {

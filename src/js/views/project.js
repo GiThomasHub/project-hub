@@ -1,5 +1,5 @@
 import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl, tabList } from '../ui.js';
-import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog } from '../components.js';
+import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog, favoriteButton } from '../components.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { timelineCard } from './timeline.js';
@@ -44,7 +44,7 @@ export function renderProject(root, ctx, id) {
 
   const tabItems = [['todos', `Checkliste (${open.length})`], ['notes', `Notizen (${notes.length})`], ['files', 'Dateien'], ['ai', 'KI']];
   const head = h('div', { class: 'row between' },
-    h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name), p.status === 'archived' && h('span', { class: 'badge' }, 'archiviert')),
+    h('div', { class: 'row' }, projectIcon(p, { size: 24 }), h('h1', null, p.name), favoriteButton(ctx, p), p.status === 'archived' && h('span', { class: 'badge' }, 'archiviert')),
     h('button', { class: 'icon-btn', title: 'Projekt-Einstellungen', 'aria-label': 'Projekt-Einstellungen', onclick: () => projectSettings(ctx, p) }, iconEl('gear')));
 
   // Rechts oberhalb der Liste: links Kopieren / E-Mail / todo.md, ganz rechts (Stift nur bei "Manuell") die Sortierung.

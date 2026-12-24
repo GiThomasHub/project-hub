@@ -77,3 +77,7 @@ export function sortProjects(list, mode, openCount) {
   if (mode === 'open') return out.sort((a, b) => openCount(b) - openCount(a) || byName(a, b));
   return out.sort(sortByKey);
 }
+
+// Favoriten (Stern) von den übrigen Projekten trennen; die Reihenfolge innerhalb der Teile bleibt erhalten.
+export const splitFavorites = (list) => [list.filter((p) => p.is_favorite), list.filter((p) => !p.is_favorite)];
+export const favoritesFirst = (list) => splitFavorites(list).flat();

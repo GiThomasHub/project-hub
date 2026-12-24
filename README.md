@@ -5,7 +5,8 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 
 ## Was es kann
 
-- Schnell erfassen (Quick-Add mit `@projekt`, `#tag`, `!!`, Datum)
+- Schnell erfassen (Quick-Add mit `@projekt`, `#tag`, `!!`, Datum) mit Schnellbuttons Heute/Morgen/Übermorgen
+- Projekt-Favoriten (Stern): eigene Tabelle über der Projektliste, zuoberst im Hub und in der Auswahl beim Erfassen
 - Todos, Notizen, Projekte mit Links (GitHub-Repo, PC-Ordner als Pfadtext, URLs)
 - Sortierung in Übersicht, Projektliste und innerhalb der Projekte (Checkliste inkl. Fälligkeit, Notizen); Projekte lassen sich archivieren (und wiederherstellen); je Projekt eine persönliche Notiz «Aktueller Stand» mit Speicherdatum
 - Timeline je Projekt: Ziele mit Zieldatum und Subzielen, Todos lassen sich Zielen zuordnen (Fortschritt pro Ziel); Links, Aktueller Stand und Timeline werden direkt unter dem Projekttitel per Tickbox ein-/ausgeblendet (je Projekt gespeichert)

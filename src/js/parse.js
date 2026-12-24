@@ -84,3 +84,21 @@ export function parseQuickAdd(input, now = new Date()) {
   r.title = t.replace(/\s+/g, ' ').trim();
   return r;
 }
+
+// Schnellbuttons Heute/Morgen/Übermorgen: 0, 1, 2 = Tage ab heute.
+export const QUICK_DAYS = [[0, 'Heute'], [1, 'Morgen'], [2, 'Übermorgen']];
+
+// Ein angetippter Tag hat Vorrang vor einem Datum im Text; die Uhrzeit aus dem Text bleibt. Notizen haben kein Datum.
+export function withQuickDay(parsed, offset, now = new Date()) {
+  if (offset === null || offset === undefined || parsed.kind === 'note') return parsed;
+  const due = addDays(startOfDay(now), offset);
+  if (parsed.hasTime && parsed.due) due.setHours(parsed.due.getHours(), parsed.due.getMinutes(), 0, 0);
+  return { ...parsed, due };
+}
+
+// Welcher Schnellbutton passt zum erkannten Datum? (null = keiner)
+export function quickDayOf(parsed, now = new Date()) {
+  if (!parsed.due) return null;
+  const n = Math.round((startOfDay(parsed.due) - startOfDay(now)) / 86400000);
+  return QUICK_DAYS.some(([k]) => k === n) ? n : null;
+}
