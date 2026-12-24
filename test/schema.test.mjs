@@ -9,6 +9,7 @@ test('Migrationen: Spalten aus create table und add column werden erkannt', () =
   assert.ok(s.projects.includes('icon'));
   for (const c of ['progress_note', 'progress_note_at', 'show_links', 'show_progress', 'is_secret']) assert.ok(s.projects.includes(c), c);
   assert.ok(s.project_groups.includes('project_id'));
+  assert.ok(s.mcp_tokens.includes('token_hash') && s.items.includes('created_by'));
   for (const c of ['parent_id', 'title', 'target_date', 'done', 'sort_key']) assert.ok(s.project_goals.includes(c), c);
   assert.ok(s.items.includes('goal_id'));
   for (const c of ['show_timeline', 'timeline_subgoals']) assert.ok(s.projects.includes(c), c);

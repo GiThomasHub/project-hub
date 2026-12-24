@@ -16,6 +16,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - «Per E-Mail senden»: Text kopieren und Mailprogramm öffnen (kein E-Mail-Eingang)
 - GitHub: Repo-Übersicht, `todo.md` per Draft-PR ins Projekt-Repo (nie direkt auf main)
 - LLM-Buttons (Challenge me, Zusätzliche Inputs, Strukturieren) mit eigenem Claude-API-Key
+- Hub-Connector: Claude liest in jedem Chat Projekte und Todos und legt neue an (ohne Löschen; geheime und für KI gesperrte Projekte bleiben unsichtbar)
 - Offline-fähig, Sync über mehrere Geräte
 
 ## Start
@@ -25,7 +26,7 @@ Einrichtung Schritt für Schritt: [docs/setup.md](docs/setup.md).
 ## Aufbau
 
 - `src/` – statische App (Vanilla JS, keine Abhängigkeiten, kein Build)
-- `supabase/` – Migration (RLS), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`), SQL-Tests
+- `supabase/` – Migration (RLS), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`, `mcp`), SQL-Tests
 - `test/` – `node --test test/*.test.mjs`, Browser-Smoke-Test in `test/e2e/`
 
 ## Arbeitsweise

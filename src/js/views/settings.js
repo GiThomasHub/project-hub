@@ -1,4 +1,5 @@
 import { h, mount, field, toast, confirmDialog } from '../ui.js';
+import { connectorCard } from './connector.js';
 
 const TIER_HELP = 'Schnell = günstig, für Routine. Ausgewogen = Standard. Tief/Frontier = gründlicher, teurer. Aufwand steuert, wie viel das Modell nachdenkt (Haiku höchstens «hoch»). Preise ändern sich: bitte auf der Anthropic-Preisseite prüfen.';
 
@@ -41,6 +42,8 @@ export async function renderSettings(root, ctx) {
       h('button', { onclick: async () => { if (await confirmDialog('Diese Änderung verwerfen? Sie wird nie an den Server gesendet.', 'Verwerfen')) { await ctx.sync.discard(f.seq); await retry(); } } }, 'Verwerfen')))),
     h('button', { class: 'primary', onclick: retry }, 'Erneut senden'));
 
+  const connector = await connectorCard(ctx, () => renderSettings(root, ctx));
+
   mount(root, h('h1', null, 'Einstellungen'),
     failedCard,
     h('div', { class: 'card' }, h('h3', null, 'Konto'), h('p', null, api.user?.email || '–'),
@@ -51,6 +54,7 @@ export async function renderSettings(root, ctx) {
       spent !== null && h('p', { class: 'muted small' }, `Verbrauch diesen Monat (Schätzung): ${spent.toFixed(2)} USD`),
       h('button', { class: 'primary', onclick: async () => { try { await app.actions.saveSettings({ llm_tier: tier.value, llm_effort: effort.value, monthly_budget_usd: Math.max(0, Math.min(1000, +budget.value || 0)) }); toast('Gespeichert', 'ok'); } catch (e) { toast(e.message, 'error'); } } }, 'Speichern')),
     keyCard('github_token', 'GitHub-Token', 'github_pat_…', 'Fine-grained Token, nur für die gewünschten Repos: Contents R/W, Pull requests R/W, Metadata R. todo.md wird nie auf den Standardbranch geschrieben, sondern auf project-hub/todo mit Draft-PR.'),
+    connector,
     h('div', { class: 'card' }, h('h3', null, 'Daten'),
       h('div', { class: 'row' },
         h('button', { onclick: async () => {

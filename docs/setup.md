@@ -39,6 +39,15 @@ Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die ve
 - **Claude-API-Key** (console.anthropic.com) speichern. Er wird im Vault verschlüsselt und nie zurückgegeben. Monatsbudget setzen.
 - **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Metadata R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
 
+## 7. Hub-Connector für Claude (optional)
+Damit Claude in jedem Chat Projekte und Todos lesen und neue anlegen kann:
+1. `supabase functions deploy mcp --no-verify-jwt` (die Funktion prüft den persönlichen Schlüssel selbst).
+2. In der App: Einstellungen → «Hub-Connector für Claude» → «Zugang erstellen». Adresse und Schlüssel kopieren; der Schlüssel wird nur einmal angezeigt.
+3. In Claude unter [Connectors](https://claude.ai/customize/connectors) einen eigenen Connector hinzufügen: Adresse eintragen, Anmeldung «API key» mit «Authorization: Bearer», Schlüssel einfügen.
+4. Zugriff beenden: in den Einstellungen «Entziehen».
+
+Claude sieht keine geheimen, für KI gesperrten oder archivierten Projekte und kann nichts löschen oder abhaken. Private Einträge ohne Projekt sind sichtbar.
+
 ## Updates mit neuer Migration
 1. Neue Datei aus `supabase/migrations/` im Supabase SQL Editor ausführen (**vor** dem Merge).
 2. Im PR den Check `supabase-schema` erneut laufen lassen. Er muss grün sein.

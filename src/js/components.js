@@ -42,6 +42,7 @@ export function itemRow(ctx, it, { showProject = false, handle = false, showGoal
         it.group_id && app.groupById(it.group_id) && h('span', { class: 'badge' }, app.groupById(it.group_id).name),
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
+        it.created_by === 'claude' && h('span', { class: 'badge', title: 'Über den Hub-Connector angelegt' }, 'von Claude'),
         it.body && h('span', null, '≡'),
         app.attachmentsOf(it.id).length > 0 && h('span', null, iconEl('paperclip', { size: 14 }), app.attachmentsOf(it.id).length)),
       it.done && it.done_note && h('div', { class: 'muted small' }, `✓ ${it.done_note}`)),
