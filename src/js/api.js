@@ -101,6 +101,14 @@ export function createApi({ url, key, storage = globalThis.localStorage, fetchFn
     const r = await authed(`/rest/v1/${path}`, { method: 'PATCH', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error(await failText(r, 'Speichern fehlgeschlagen'));
   }
+  async function insert(table, row) {
+    const r = await authed(`/rest/v1/${table}`, { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(row) });
+    if (!r.ok) throw new Error(await failText(r, 'Speichern fehlgeschlagen'));
+  }
+  async function remove(path) {
+    const r = await authed(`/rest/v1/${path}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+    if (!r.ok) throw new Error(await failText(r, 'Löschen fehlgeschlagen'));
+  }
   async function upsertSingle(table, row, conflict) {
     const r = await authed(`/rest/v1/${table}?on_conflict=${conflict}`, { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row) });
     if (!r.ok) throw new Error(await failText(r, 'Speichern fehlgeschlagen'));
@@ -133,7 +141,7 @@ export function createApi({ url, key, storage = globalThis.localStorage, fetchFn
   }
 
   return {
-    handleRedirect, signInWithOtp, signOut, upsert, pull, select, patch, upsertSingle, fn, upload, signedUrl, removeFile,
+    handleRedirect, signInWithOtp, signOut, upsert, pull, select, patch, upsertSingle, insert, remove, fn, upload, signedUrl, removeFile,
     get user() { return session?.user || null; },
     get signedIn() { return !!session; },
   };

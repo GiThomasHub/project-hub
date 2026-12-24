@@ -20,3 +20,5 @@ verify_jwt = true
 verify_jwt = true
 [functions.github-push-todo]
 verify_jwt = true
+[functions.mcp]
+verify_jwt = false                 # prüft den persönlichen Schlüssel selbst (Hub-Connector)

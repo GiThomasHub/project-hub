@@ -23,6 +23,12 @@ def handle(route, request):
     m = re.search(r'/rest/v1/([a-z_]+)', url)
     if m:
         t = m.group(1)
+        if t == 'mcp_tokens' and request.method == 'POST':
+            tables.setdefault(t, {})['k1'] = {**json.loads(request.post_data), 'id': 'k1', 'created_at': '2026-12-24T10:00:00Z', 'last_used_at': None}
+            return route.fulfill(status=201, body='')
+        if request.method == 'DELETE':
+            tables[t].pop(re.search(r'id=eq\.([\w-]+)', url).group(1), None)
+            return route.fulfill(status=204, body='')
         if request.method == 'GET':
             rows = sorted(tables.get(t, {}).values(), key=lambda r: r.get('server_ts', ''))
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(rows))
@@ -565,6 +571,19 @@ def main():
             m.screenshot(path='/tmp/ph-keyboard.png')
             mob.close()
             # KI
+            # Hub-Connector: Schlüssel nur einmal sichtbar, an den Server geht nur der Hash; Zugang entziehbar
+            page.click('.more-btn'); page.click('#more-menu a:has-text("Einstellungen")'); page.wait_for_selector('.connector')
+            page.click('.connector button:has-text("Zugang erstellen")'); page.wait_for_selector('.modal input[aria-label="Schlüssel"]')
+            key = page.locator('.modal input[aria-label="Schlüssel"]').input_value(); assert re.fullmatch(r'phub_[A-Za-z0-9_-]{43}', key), key
+            assert page.locator('.modal input[aria-label="Adresse"]').input_value() == f'{SB}/functions/v1/mcp'
+            import hashlib
+            assert tables['mcp_tokens']['k1']['token_hash'] == hashlib.sha256(key.encode()).hexdigest() and key not in json.dumps(tables['mcp_tokens'])
+            page.screenshot(path='/tmp/ph-connector.png')
+            page.click('.modal button:has-text("Fertig")'); page.wait_for_selector('.connector .item:has-text("Claude")'); assert key not in page.content()
+            page.locator('.connector').screenshot(path='/tmp/ph-connector2.png')
+            page.click('.connector button:has-text("Entziehen")'); page.click('.modal button:has-text("Entziehen")'); page.wait_for_selector('.connector :text("Noch kein Zugang")')
+            assert tables['mcp_tokens'] == {}
+            page.click('.nav a[data-href="#/overview"]')
             page.click('.nav a[data-href="#/projects"]'); page.click('a:has-text("Alpha")'); page.click('.tabs [role=tab]:has-text("KI")')
             page.click('button:has-text("Challenge me")'); page.wait_for_selector('.finding')
             assert page.locator('.finding b').count() == 0

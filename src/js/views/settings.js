@@ -1,4 +1,5 @@
 import { h, mount, field, toast, confirmDialog } from '../ui.js';
+import { connectorCard } from './connector.js';
 
 const TIER_HELP = 'Schnell = günstig, für Routine. Ausgewogen = Standard. Tief/Frontier = gründlicher, teurer. Aufwand steuert, wie viel das Modell nachdenkt (Haiku höchstens «hoch»). Preise ändern sich: bitte auf der Anthropic-Preisseite prüfen.';
 
@@ -41,11 +42,14 @@ export async function renderSettings(root, ctx) {
       h('button', { onclick: async () => { if (await confirmDialog('Diese Änderung verwerfen? Sie wird nie an den Server gesendet.', 'Verwerfen')) { await ctx.sync.discard(f.seq); await retry(); } } }, 'Verwerfen')))),
     h('button', { class: 'primary', onclick: retry }, 'Erneut senden'));
 
+  const connector = await connectorCard(ctx, () => renderSettings(root, ctx));
+
   mount(root, h('h1', null, 'Einstellungen'),
     failedCard,
     h('div', { class: 'card' }, h('h3', null, 'Konto'), h('p', null, api.user?.email || '–'),
       h('div', { class: 'row' }, h('button', { onclick: async () => { await api.signOut(); location.hash = '#/'; location.reload(); } }, 'Abmelden'))),
     keyCard('claude_api_key', 'Claude-API-Key', 'sk-ant-…', 'Dein eigener Key von console.anthropic.com. Wird serverseitig verschlüsselt gespeichert und nur von der KI-Funktion verwendet.'),
+    connector,
     h('div', { class: 'card' }, h('h3', null, 'KI-Standardwerte'), h('p', { class: 'muted small' }, TIER_HELP),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Modell', tier)), h('div', { class: 'grow' }, field('Aufwand', effort)), h('div', { class: 'grow' }, field('Monatsbudget (USD)', budget))),
       spent !== null && h('p', { class: 'muted small' }, `Verbrauch diesen Monat (Schätzung): ${spent.toFixed(2)} USD`),

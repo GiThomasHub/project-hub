@@ -121,6 +121,29 @@ do $$ declare n int; begin
 end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 
+-- Hub-Connector: Hash nie lesbar, nur eigene Zugänge, nichts änderbar, höchstens 5
+insert into public.mcp_tokens (name, token_hash) values ('Claude', repeat('a', 64));
+select pg_temp.expect_fail($q$select token_hash from public.mcp_tokens$q$, 'token_hash lesen');
+select pg_temp.expect_fail($q$update public.mcp_tokens set last_used_at = now()$q$, 'Zugang ändern');
+select pg_temp.expect_fail($q$insert into public.mcp_tokens (name, token_hash) values ('Klartext', 'phub_klartext')$q$, 'Schlüssel im Klartext speichern');
+select pg_temp.expect_fail($q$insert into public.mcp_tokens (user_id, name, token_hash) values ('00000000-0000-0000-0000-0000000000b2', 'Fremd', repeat('b', 64))$q$, 'Zugang für andere anlegen');
+insert into public.mcp_tokens (name, token_hash) select 'Z' || i, repeat(i::text, 64) from generate_series(1, 4) i;
+select pg_temp.expect_fail($q$insert into public.mcp_tokens (name, token_hash) values ('Sechster', repeat('c', 64))$q$, 'mehr als 5 Zugänge');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ declare n int; begin
+  if (select count(id) from public.mcp_tokens) <> 0 then raise exception 'B sieht Zugänge von A'; end if;
+  delete from public.mcp_tokens where name = 'Claude';
+  get diagnostics n = row_count; if n <> 0 then raise exception 'B entzog A-Zugang'; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+delete from public.mcp_tokens where name = 'Claude';
+-- Service-Rolle: Eintrag für A in fremdes Projekt bleibt durch den Trigger gesperrt
+reset role;
+set local role service_role;
+select pg_temp.expect_fail($q$insert into public.items (id, user_id, project_id, title, created_by) values (gen_random_uuid(), '00000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000001', 'x', 'claude')$q$, 'Connector: fremdes Projekt');
+insert into public.items (id, user_id, project_id, title, created_by) values ('20000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', 'x', 'claude');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+
 -- Repos ausblenden: nur "hidden" der eigenen Zeile änderbar
 reset role;
 insert into public.github_repos (user_id, full_name, description) values ('00000000-0000-0000-0000-0000000000a1', 'a/repo', 'x');

@@ -11,6 +11,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - Timeline je Projekt: Ziele mit Zieldatum und Subzielen, Todos lassen sich Zielen zuordnen (Fortschritt pro Ziel); Links, Aktueller Stand und Timeline werden direkt unter dem Projekttitel per Tickbox ein-/ausgeblendet (je Projekt gespeichert)
 - Hub als Startseite: heute fällige und überfällige Todos (abhakbar), Projektkarten, anstehende Ziele, Wochenstreifen, Stand-Notizen und zuletzt geöffnete Projekte; geheime und archivierte Projekte erscheinen nicht, Kacheln lassen sich pro Gerät ausblenden. GitHub und Einstellungen liegen im «Mehr»-Menü
 - Fotos und Dokumente als Anhänge
+- Hub-Connector: Claude liest in jedem Chat Projekte und Todos und legt neue an (ohne Löschen; geheime und für KI gesperrte Projekte bleiben unsichtbar)
 - Übersichten über alle Projekte, private Einträge ohne Projekt
 - Planung: Tage untereinander; Todos werden in der Detailkarte («Fällig am») einem Tag zugeteilt
 - «Per E-Mail senden»: Text kopieren und Mailprogramm öffnen (kein E-Mail-Eingang)
@@ -25,7 +26,7 @@ Einrichtung Schritt für Schritt: [docs/setup.md](docs/setup.md).
 ## Aufbau
 
 - `src/` – statische App (Vanilla JS, keine Abhängigkeiten, kein Build)
-- `supabase/` – Migration (RLS), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`), SQL-Tests
+- `supabase/` – Migration (RLS), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`, `mcp`), SQL-Tests
 - `test/` – `node --test test/*.test.mjs`, Browser-Smoke-Test in `test/e2e/`
 
 ## Arbeitsweise
