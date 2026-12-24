@@ -1,8 +1,9 @@
 import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './ui.js';
 import { iconEl } from './icons.js';
 import { byTarget } from './timeline.js';
-import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
+import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput, safeUrl } from './util.js';
 import { renderMarkdown } from './markdown.js';
+import { claudeKind, claudeCodeUrl, linkLabel } from './claude.js';
 import { itemMailText, sendByEmail } from './mail.js';
 import { todosToMarkdown } from './export.js';
 
@@ -43,6 +44,7 @@ export function itemRow(ctx, it, { showProject = false, handle = false, showGoal
         it.est_minutes && h('span', null, `~${it.est_minutes} Min.`),
         (it.tags || []).map((t) => h('span', { class: 'badge' }, `#${t}`)),
         it.body && h('span', null, '≡'),
+        itemLinks(it).slice(0, 3).map((l) => h('a', { class: 'badge link-badge', href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url }, linkIcon(l.url, 14), ` ${linkLabel(l)}`)),
         app.attachmentsOf(it.id).length > 0 && h('span', null, iconEl('paperclip', { size: 14 }), app.attachmentsOf(it.id).length)),
       it.done && it.done_note && h('div', { class: 'muted small' }, `✓ ${it.done_note}`)),
     h('button', { class: 'icon-btn del', title: 'Löschen', 'aria-label': 'Löschen', onclick: async () => {
@@ -75,6 +77,36 @@ export function fromLocalInputs(d, t) {
   const [hh, mm] = t ? t.split(':').map(Number) : [0, 0];
   const dt = new Date(y, m - 1, day, hh, mm, 0, 0);
   return Number.isNaN(dt.getTime()) ? { due_at: null, due_has_time: false } : { due_at: dt.toISOString(), due_has_time: !!t && (hh !== 0 || mm !== 0) };
+}
+
+// Nur gültige http(s)-Links anzeigen, auch wenn über einen anderen Weg etwas anderes gespeichert wurde
+export const itemLinks = (it) => (Array.isArray(it.links) ? it.links : []).filter((l) => safeUrl(l?.url));
+export const linkIcon = (url, size = 18) => iconEl(claudeKind(url) ? 'chat' : 'link', { size });
+export const openClaudeCode = (project, item) => window.open(claudeCodeUrl(project, item), '_blank', 'noopener');
+
+// Links im Editor. get() übernimmt auch einen noch nicht hinzugefügten Link; null = Eingabe ist kein gültiger Link.
+export function linkEditor(initial, max = 20) {
+  let links = [...initial];
+  const list = h('div', null);
+  const url = h('input', { type: 'url', placeholder: 'https://claude.ai/chat/…', maxlength: 2000, 'aria-label': 'Link-Adresse', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+  const title = h('input', { placeholder: 'Titel (optional)', maxlength: 100, 'aria-label': 'Link-Titel', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+  function add() {
+    if (!url.value.trim()) return true;
+    const u = safeUrl(url.value);
+    if (!u) { toast('Nur http(s)-Links erlaubt', 'error'); return false; }
+    if (links.length >= max) { toast(`Maximal ${max} Links`, 'error'); return false; }
+    links = [...links, { url: u, title: title.value.trim().slice(0, 100) }];
+    url.value = ''; title.value = ''; render();
+    return true;
+  }
+  function render() {
+    list.replaceChildren(...links.map((l) => h('div', { class: 'row link-row' }, linkIcon(l.url),
+      h('a', { class: 'grow', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, linkLabel(l)),
+      h('button', { type: 'button', class: 'icon-btn', title: 'Link entfernen', 'aria-label': `Link entfernen: ${linkLabel(l)}`, onclick: () => { links = links.filter((x) => x !== l); render(); } }, '✕'))));
+  }
+  render();
+  return { el: h('div', { class: 'link-edit' }, list, h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('div', { class: 'grow' }, title), h('button', { type: 'button', onclick: add }, '+ Link'))),
+    get: () => (add() ? links : null), count: () => links.length };
 }
 
 // Tags im Editor: Chips mit X zum Entfernen, Eingabefeld mit Haken (oder Enter) zum Anlegen, Vorschläge aus bestehenden Tags
@@ -151,6 +183,7 @@ export function openItemEditor(ctx, id) {
     prio.value = String(it.priority || 0);
     const known = [...new Set(app.S.items.filter((x) => x.project_id === it.project_id).flatMap((x) => x.tags || []))].sort().slice(0, 20);
     const te = tagEditor(it.tags || [], known);
+    const le = linkEditor(itemLinks(it));
     const est = h('input', { type: 'number', min: 1, max: 10080, value: it.est_minutes ?? '', placeholder: 'Minuten' });
     const recur = h('select', { 'aria-label': 'Wiederholung' }, h('option', { value: 'none' }, 'Keine'), h('option', { value: 'weekly' }, 'Wöchentlich'), h('option', { value: 'monthly' }, 'Monatlich'));
     recur.value = it.recur || 'none';
@@ -174,6 +207,7 @@ export function openItemEditor(ctx, id) {
     const recurField = field('Wiederholung', recur);
     const moreBox = h('div', { class: 'more-fields', id: 'item-more', hidden: true },
       todoOnly, recurField, field('Priorität', prio), h('div', { class: 'field' }, h('span', null, 'Tags'), te.el),
+      h('div', { class: 'field' }, h('span', null, 'Links (z. B. Claude-Chat)'), le.el),
       attachmentsBlock(ctx, { item_id: it.id }));
     const moreSummary = h('span', { class: 'muted small' });
     const moreBtn = h('button', { type: 'button', class: 'toggle', 'aria-expanded': 'false', 'aria-controls': 'item-more', onclick: () => setMore(moreBox.hidden) },
@@ -186,6 +220,7 @@ export function openItemEditor(ctx, id) {
       if (+prio.value) parts.push(prio.options[prio.selectedIndex].textContent);
       if (kind.value === 'todo' && recur.value !== 'none') parts.push(recur.options[recur.selectedIndex].textContent);
       if (te.count()) parts.push(`${te.count()} ${te.count() === 1 ? 'Tag' : 'Tags'}`);
+      if (le.count()) parts.push(`${le.count()} ${le.count() === 1 ? 'Link' : 'Links'}`);
       const files = app.attachmentsOf(it.id).length;
       if (files) parts.push(`${files} ${files === 1 ? 'Anhang' : 'Anhänge'}`);
       return parts.length ? ` ${parts.join(' · ')}` : '';
@@ -201,6 +236,15 @@ export function openItemEditor(ctx, id) {
     };
     kind.addEventListener('change', sync); sync();
 
+    // Aufgabe in Claude Code öffnen: nur bei Todos in Projekten mit Repo. Der Prompt ist vorbelegt, abgeschickt wird dort von Hand.
+    const claudeBtn = h('button', { type: 'button', onclick: () => openClaudeCode(app.projectById(proj.value), { title: title.value, body: text.value }) }, iconEl('chat', { size: 16 }), ' In Claude Code öffnen');
+    const refreshClaude = () => {
+      const p = app.projectById(proj.value);
+      claudeBtn.hidden = kind.value !== 'todo' || !claudeCodeUrl(p);
+      claudeBtn.title = p?.is_secret || p?.llm_optout ? 'Öffnet nur das Repo: Bei geheimen oder für KI gesperrten Projekten wird kein Inhalt übergeben' : 'Titel und Text werden als Prompt vorbelegt';
+    };
+    proj.addEventListener('change', refreshClaude); kind.addEventListener('change', refreshClaude); refreshClaude();
+
     let saving = false; // Enter im Titel und Klick auf «Speichern» dürfen nicht doppelt speichern
     const save = async () => {
       if (saving) return;
@@ -212,6 +256,8 @@ export function openItemEditor(ctx, id) {
         done: kind.value === 'todo' && isDone, done_note: kind.value === 'todo' && isDone ? (doneNote.value.trim() || null) : null, ...dd,
       };
       if (!patch.title && !patch.body) { toast('Titel oder Text fehlt', 'error'); return; }
+      patch.links = le.get();
+      if (!patch.links) return; // ungültiger Link: Meldung steht, Dialog bleibt offen
       saving = true;
       try { await app.actions.updateItem(it.id, patch); close(); } finally { saving = false; }
     };
@@ -221,7 +267,7 @@ export function openItemEditor(ctx, id) {
     body.append(
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
       groupField, goalField,
-      field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau')),
+      field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau'), claudeBtn),
       moreBtn, moreBox,
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),
