@@ -357,12 +357,12 @@ def main():
             page.click('.item a:has-text("Alpha")'); page.wait_for_selector('h3:has-text("Aktueller Stand")')
             cb, hb2 = page.locator('.card:has(h3:has-text("Aktueller Stand"))').bounding_box(), page.locator('h3:has-text("Aktueller Stand")').bounding_box()
             assert hb2['y'] - cb['y'] < 24, ('Abstand oben im Stand-Feld zu gross', cb, hb2)
-            assert page.locator('input[type=url]').count() == 1
+            assert page.locator('button:text-is("+ Link")').count() == 1 and page.locator('input[type=url]').count() == 0
             page.locator('.show-row label:has-text("Aktueller Stand") input').uncheck(); page.wait_for_timeout(300)
             page.locator('.show-row label:has-text("Links") input').uncheck(); page.wait_for_timeout(300)
-            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('input[type=url]').count() == 0
+            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('button:text-is("+ Link")').count() == 0
             page.reload(); page.wait_for_selector('h1:has-text("Alpha")')
-            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('input[type=url]').count() == 0, 'Einstellung bleibt gespeichert'
+            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('button:text-is("+ Link")').count() == 0, 'Einstellung bleibt gespeichert'
             proj = [r for r in tables['projects'].values()][0]
             assert proj['show_progress'] is False and proj['show_links'] is False, proj
             page.locator('.show-row label:has-text("Aktueller Stand") input').check(); page.wait_for_timeout(300)
@@ -572,6 +572,7 @@ def main():
             assert today.locator('.item:has-text("PR app#7")').count() == 1 and page.locator('.switch').is_checked()
             page.locator('.switch').click(); assert today.locator('.item:has-text("PR app#7")').count() == 0
             page.reload(); page.wait_for_selector('.switch'); assert not page.locator('.switch').is_checked() and today.locator('.item:has-text("PR app#7")').count() == 0
+            page.wait_for_timeout(800)  # erst den Abgleich nach dem Laden abwarten, sonst verliert der Schalter den Fokus
             page.locator('.switch').press('Enter'); assert today.locator('.item:has-text("PR app#7")').count() == 1
             # Schnelle Notiz: Entwurf übersteht Neuzeichnen, Strg+Enter speichert als private Notiz
             page.fill('.hub-note', 'Kurz notiert\nzweite Zeile'); page.locator('.hub-note').blur()
@@ -620,6 +621,26 @@ def main():
             page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_selector('.link-badge:has-text("Claude-Chat")')
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['links'] == [{'url': 'https://claude.ai/chat/abc', 'title': ''}]
             page.screenshot(path='/tmp/ph-claude2.png')
+            # Links-Karte: Eingabe erst auf Knopfdruck, Entwurf übersteht das Neuzeichnen, danach wieder zu
+            add = page.locator('main button:text-is("+ Link")'); assert page.locator('main input[type=url]').count() == 0
+            add.click(); page.wait_for_timeout(200); assert page.locator('main input[type=url]').evaluate('e => e === document.activeElement')
+            page.fill('main input[type=url]', 'https://example.ch/doku'); page.fill('main input[aria-label="Link-Titel"]', 'Doku')
+            page.click('main button:text-is("Hinzufügen")'); page.wait_for_selector('main a:text-is("Doku")')
+            assert page.locator('main input[type=url]').count() == 0 and add.count() == 1
+            add.click(); page.click('main button:text-is("Abbrechen")'); assert page.locator('main input[type=url]').count() == 0
+            # Todo-Bearbeitung: «Erledigt» ist ein normaler Button mittig in der Knopfzeile, schmal darüber
+            page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.wait_for_selector('.modal .btn-done')
+            box = lambda sel: page.locator(sel).bounding_box()
+            d, x, sv, md = box('.modal .btn-done'), box('.modal button.danger'), box('.modal button.primary:text-is("Speichern")'), box('.modal')
+            assert d['width'] < 160 and abs(d['y'] - sv['y']) < 2 and abs(d['y'] - x['y']) < 2 and abs(d['x'] + d['width'] / 2 - md['x'] - md['width'] / 2) < 8, (d, x, sv, md)
+            page.screenshot(path='/tmp/ph-editor-wide.png')
+            for w in (390, 320):
+                page.set_viewport_size({'width': w, 'height': 800}); page.wait_for_timeout(200)
+                d, sv, md = box('.modal .btn-done'), box('.modal button.primary:text-is("Speichern")'), box('.modal')
+                c, x = box('.modal button:text-is("Abbrechen")'), box('.modal button.danger')
+                assert d['width'] < 160 and d['y'] < sv['y'] and abs(c['y'] - sv['y']) < 2 and (abs(x['y'] - sv['y']) < 2 if w == 390 else x['y'] > sv['y']) and sv['x'] + sv['width'] <= md['x'] + md['width'], (w, d, x, c, sv, md)
+                page.screenshot(path=f'/tmp/ph-editor-{w}.png')
+            page.set_viewport_size({'width': 1200, 'height': 900}); page.keyboard.press('Escape')
             set_alpha(is_secret=True); page.evaluate("window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; 0")
             page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.click('.modal button:has-text("In Claude öffnen")')
             assert page.evaluate('window.__o[0]') == 'https://claude.ai/new?q=Repository%3A%20https%3A%2F%2Fgithub.com%2Fo%2Fapp%0A%0A'

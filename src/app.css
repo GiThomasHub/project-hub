@@ -243,7 +243,25 @@ a.badge:hover { border-color: var(--accent); }
 .inputrow { display: flex; gap: 6px; margin-bottom: 6px; }
 .inputrow input { flex: 1; min-width: 0; }
 .ok-btn { min-width: 40px; color: var(--ok); border-color: var(--ok); font-weight: 700; }
-.btn-done { display: block; width: 100%; margin-top: 14px; padding: 10px 14px; font-weight: 600; background: transparent; color: var(--ok); border: 2px solid var(--ok); }
+.btn-done { font-weight: 600; background: transparent; color: var(--ok); border-color: var(--ok); }
+/* Knopfzeile der Todo-Bearbeitung: «Erledigt» steht mittig; schmal rückt es als normaler Button darüber */
+.editor-actions { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.editor-actions > .row { flex-wrap: nowrap; }
+.editor-actions > :first-child { grid-column: 1; justify-self: start; }
+.editor-actions > .btn-done { grid-column: 2; grid-row: 1; }
+.editor-actions > :last-child { grid-column: 3; grid-row: 1; justify-self: end; }
+@media (max-width: 500px) {
+  .editor-actions { grid-template-columns: auto auto; justify-content: space-between; }
+  .editor-actions > :last-child { grid-column: 2; }
+  .editor-actions > .btn-done { grid-column: 1 / -1; justify-self: center; }
+  .editor-actions > :first-child, .editor-actions > :last-child { grid-row: 2; }
+}
+/* Sehr schmal passen beide Gruppen nicht nebeneinander: Speichern rechts, darunter Löschen links */
+@media (max-width: 360px) {
+  .editor-actions { grid-template-columns: minmax(0, 1fr); }
+  .editor-actions > :last-child { grid-column: 1; }
+  .editor-actions > :first-child { grid-column: 1; grid-row: 3; }
+}
 .btn-done:hover { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .btn-done.on { background: var(--ok); color: #fff; }
 .link-x { margin-left: auto; }

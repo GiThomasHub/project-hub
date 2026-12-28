@@ -280,10 +280,11 @@ export function openItemEditor(ctx, id) {
       groupField, goalField,
       field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau'), claudeBtn),
       moreBtn, moreBox,
-      h('div', { class: 'row between' },
+      doneNoteField,
+      h('div', { class: 'editor-actions' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),
-        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
-      doneBtn, doneNoteField);
+        doneBtn,
+        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))));
     fitTitle();
   });
 }
