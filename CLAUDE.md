@@ -11,7 +11,7 @@
 
 ## Architektur
 - `src/`: statische SPA (Hash-Routing, PWA, IndexedDB-Cache mit Outbox).
-- `supabase/`: Migrationen (RLS auf allen Tabellen), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`), SQL-Tests.
+- `supabase/`: Migrationen (RLS auf allen Tabellen), Edge Functions (`keys`, `llm`, `github-sync`, `github-push-todo`, `mcp`), SQL-Tests.
 - `test/`: Tests mit `node --test`.
 
 ## Tests
