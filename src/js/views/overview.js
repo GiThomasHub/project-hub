@@ -8,6 +8,7 @@ import { enableDnd } from '../dnd.js';
 export function renderOverview(root, ctx, route) {
   const { app } = ctx;
   const f = ctx.filters.overview ||= { scope: 'all', kind: 'todo', showDone: false, sortMode: false, sorts: {} };
+  if (ctx.openNotes) { f.kind = 'note'; f.scope = 'all'; f.tag = null; ctx.openNotes = false; } // Einstieg aus dem Hub
   // Geheime und archivierte Projekte erscheinen weder in der Auswahl noch mit ihren Einträgen (nur im Projekt selbst)
   const shown = app.S.projects.filter((p) => !p.is_secret && p.status !== 'archived');
   if (f.scope !== 'all' && f.scope !== 'private' && !shown.some((p) => p.id === f.scope)) f.scope = 'all';

@@ -301,3 +301,14 @@ button.link { background: none; border: 0; padding: 0; min-height: 0; color: var
 .hub-config { margin: 0 0 12px; }
 .hub-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .nav:has(.more-menu:not([hidden])) { z-index: 50; } /* offenes Menü liegt über dem Erfassen-Button */
+.hub-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.hub-head h2 { margin: 0; }
+.hub-today { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hub-note { min-height: 76px; }
+/* Switch nach Material 3: Spur 52x32, Griff 16 px (aus) bzw. 24 px (ein); das Label gibt 48 px Trefferhöhe */
+.switch-label { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin: -8px 0 -8px auto; cursor: pointer; font-size: .85rem; color: var(--muted); }
+input[type=checkbox].switch { appearance: none; position: relative; width: 52px; height: 32px; margin: 0; border: 2px solid var(--muted); border-radius: 999px; background: var(--bg); cursor: pointer; transition: background-color .15s, border-color .15s; }
+input[type=checkbox].switch::before { content: ''; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: all .15s; }
+input[type=checkbox].switch:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox].switch:checked::before { top: 2px; left: 22px; width: 24px; height: 24px; background: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) { input[type=checkbox].switch, input[type=checkbox].switch::before { transition: none; } }

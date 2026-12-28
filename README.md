@@ -10,7 +10,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - Todos, Notizen, Projekte mit Links (GitHub-Repo, PC-Ordner als Pfadtext, URLs)
 - Sortierung in Übersicht, Projektliste und innerhalb der Projekte (Checkliste inkl. Fälligkeit, Notizen); Projekte lassen sich archivieren (und wiederherstellen); je Projekt eine persönliche Notiz «Aktueller Stand» mit Speicherdatum
 - Timeline je Projekt: Ziele mit Zieldatum und Subzielen, Todos lassen sich Zielen zuordnen (Fortschritt pro Ziel); Links, Aktueller Stand und Timeline werden direkt unter dem Projekttitel per Tickbox ein-/ausgeblendet (je Projekt gespeichert)
-- Hub als Startseite: heute fällige und überfällige Todos (abhakbar), Projektkarten, anstehende Ziele, Wochenstreifen, Stand-Notizen und zuletzt geöffnete Projekte; geheime und archivierte Projekte erscheinen nicht, Kacheln lassen sich pro Gerät ausblenden. GitHub und Einstellungen liegen im «Mehr»-Menü
+- Hub als Startseite: heute fällige und überfällige Todos (abhakbar, PR-Todos per Schalter ausblendbar), schnelle Freitext-Notiz, Projektkarten, anstehende Ziele, Wochenstreifen, Stand-Notizen und zuletzt geöffnete Projekte; geheime und archivierte Projekte erscheinen nicht, Kacheln lassen sich pro Gerät ausblenden. GitHub und Einstellungen liegen im «Mehr»-Menü
 - Fotos und Dokumente als Anhänge
 - Hub-Connector: Claude liest in jedem Chat Projekte und Todos und legt neue an (ohne Löschen; geheime und für KI gesperrte Projekte bleiben unsichtbar)
 - Übersichten über alle Projekte, private Einträge ohne Projekt
@@ -18,7 +18,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - «Per E-Mail senden»: Text kopieren und Mailprogramm öffnen (kein E-Mail-Eingang)
 - GitHub: Repo-Übersicht mit offenen PRs, Issues, CI-Status, Filtern und Grundraster (README, CLAUDE.md, CI, uv …); offene PRs erscheinen als Todos mit Fälligkeit heute; `todo.md` per Draft-PR ins Projekt-Repo (nie direkt auf main)
 - LLM-Buttons (Challenge me, Zusätzliche Inputs, Strukturieren) mit eigenem Claude-API-Key
-- Claude einbinden: Chats, Projekte und Code-Sessions pro Projekt oder Todo verlinken, Todos mit vorbelegtem Prompt in Claude Code öffnen (bei geheimen und für KI gesperrten Projekten ohne Inhalt)
+- Claude einbinden: Chats, Projekte und Code-Sessions pro Projekt oder Todo verlinken, Todos mit vorbelegtem Prompt in einem neuen Claude-Chat öffnen (bei geheimen und für KI gesperrten Projekten ohne Inhalt)
 - Offline-fähig, Sync über mehrere Geräte
 
 ## Start

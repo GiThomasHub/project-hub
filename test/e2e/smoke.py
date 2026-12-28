@@ -560,6 +560,34 @@ def main():
             assert page.locator('.item:has-text("PR app#7") a:has-text("PR öffnen")').get_attribute('href') == 'https://github.com/o/app/pull/7'
             page.screenshot(path='/tmp/ph-prtodo.png')
             for k in [k for k, r in tables['items'].items() if str(r['title']).startswith('app: ')]: tables['items'][k] = {**tables['items'][k], 'deleted_at': '2099-01-01T00:00:00Z', 'updated_at': '2099-01-01T00:00:00Z', 'server_ts': ts()}
+            # Hub: PR-Schalter blendet PR-Todos aus und merkt sich das
+            page.click('.brand'); page.wait_for_selector('.switch')
+            today = page.locator('[data-tile="today"]')
+            assert today.locator('.item:has-text("PR app#7")').count() == 1 and page.locator('.switch').is_checked()
+            page.locator('.switch').click(); assert today.locator('.item:has-text("PR app#7")').count() == 0
+            page.reload(); page.wait_for_selector('.switch'); assert not page.locator('.switch').is_checked() and today.locator('.item:has-text("PR app#7")').count() == 0
+            page.locator('.switch').press('Enter'); assert today.locator('.item:has-text("PR app#7")').count() == 1
+            # Schnelle Notiz: Entwurf übersteht Neuzeichnen, Strg+Enter speichert als private Notiz
+            page.fill('.hub-note', 'Kurz notiert\nzweite Zeile'); page.locator('.hub-note').blur()
+            page.locator('.switch').click(); page.locator('.switch').click()
+            assert page.locator('.hub-note').input_value() == 'Kurz notiert\nzweite Zeile'
+            page.locator('.hub-note').press('Control+Enter'); page.wait_for_selector('[data-tile="note"] .item:has-text("Kurz notiert")')
+            assert page.locator('.hub-note').input_value() == ''
+            n = [r for r in tables['items'].values() if r['title'] == 'Kurz notiert'][0]
+            assert n['kind'] == 'note' and n['body'] == 'zweite Zeile' and n['project_id'] is None, n
+            page.fill('.hub-note', 'Per Taste'); page.click('[data-tile="note"] button:has-text("Notiz speichern")'); page.wait_for_selector('[data-tile="note"] .item:has-text("Per Taste")')
+            page.screenshot(path='/tmp/ph-hub-neu.png', full_page=True)
+            # Sync-Hinweis: blitzt beim Löschen nicht auf, erscheint aber bei Serverfehlern
+            page.evaluate("window.__seen = false; new MutationObserver(() => { const b = document.querySelector('.hub-sync'); if (b && !b.hidden) window.__seen = true; }).observe(document.body, {subtree: true, childList: true, attributes: true}); 0")
+            page.locator('[data-tile="note"] .item:has-text("Per Taste") .del').click(); page.wait_for_timeout(800)
+            assert page.evaluate('window.__seen') is False, 'Sync-Hinweis blitzt auf'
+            fail = lambda route, request: route.fulfill(status=503, body='') if request.method == 'POST' else route.fallback()
+            ctx.route(f'{SB}/rest/v1/items**', fail)
+            page.locator('[data-tile="note"] .item:has-text("Kurz notiert") .del').click(); page.wait_for_selector('.hub-sync:not([hidden]):has-text("noch nicht übertragen")')
+            ctx.unroute(f'{SB}/rest/v1/items**', fail)
+            page.click('.hub-sync button'); page.wait_for_selector('.hub-sync', state='hidden')
+            errors[:] = [e for e in errors if '503 (Service Unavailable)' not in e]  # oben absichtlich ausgelöst
+            page.click('.nav a[data-href="#/overview"]')
             # Mobil-Layout
             page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(200)
             nav_box = page.locator('nav.nav').bounding_box()
@@ -570,7 +598,7 @@ def main():
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Horizontales Scrollen auf Mobil'
             page.screenshot(path='/tmp/ph-mobile.png')
             page.set_viewport_size({'width': 1200, 'height': 900}); page.click('.nav a[data-href="#/overview"]'); page.screenshot(path='/tmp/ph-desktop.png')
-            # Claude: Link pro Todo mit Symbol, Todo mit vorbelegtem Prompt in Claude Code öffnen, ohne Inhalt bei geheimen Projekten
+            # Claude: Link pro Todo mit Symbol, Todo mit vorbelegtem Prompt in Claude öffnen, ohne Inhalt bei geheimen Projekten
             al = [r for r in tables['projects'].values() if r['name'] == 'Alpha'][0]; secret0 = al.get('is_secret', False)
             def set_alpha(**kw):
                 cur = tables['projects'][al['id']]; tables['projects'][al['id']] = {**cur, **kw, 'updated_at': f"2099-01-01T00:00:{clock[0] % 60:02d}Z", 'server_ts': ts()}
@@ -578,8 +606,8 @@ def main():
             page.evaluate(f"location.hash = '#/project/{al['id']}'"); set_alpha(github_repo='o/app', is_secret=False)
             page.evaluate("window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; 0")
             page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.wait_for_selector('.modal')
-            page.click('.modal button:has-text("In Claude Code öffnen")')
-            u = page.evaluate('window.__o[0]'); assert u.startswith('https://claude.ai/code?repositories=o%2Fapp&prompt=') and 'Erstes%20Todo' in u, u
+            page.click('.modal button:has-text("In Claude öffnen")')
+            u = page.evaluate('window.__o[0]'); assert u.startswith('https://claude.ai/new?q=Repository%3A%20https%3A%2F%2Fgithub.com%2Fo%2Fapp') and 'Erstes%20Todo' in u, u
             page.click('.modal .toggle'); page.fill('.link-edit input[type=url]', 'javascript:alert(1)'); page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_timeout(200)
             assert page.locator('.modal').count() == 1, 'ungültiger Link darf nicht gespeichert werden'
             page.fill('.link-edit input[type=url]', 'https://claude.ai/chat/abc'); page.locator('.link-edit').scroll_into_view_if_needed(); page.screenshot(path='/tmp/ph-claude.png')
@@ -587,8 +615,8 @@ def main():
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['links'] == [{'url': 'https://claude.ai/chat/abc', 'title': ''}]
             page.screenshot(path='/tmp/ph-claude2.png')
             set_alpha(is_secret=True); page.evaluate("window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; 0")
-            page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.click('.modal button:has-text("In Claude Code öffnen")')
-            assert page.evaluate('window.__o[0]') == 'https://claude.ai/code?repositories=o%2Fapp'
+            page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.click('.modal button:has-text("In Claude öffnen")')
+            assert page.evaluate('window.__o[0]') == 'https://claude.ai/new?q=Repository%3A%20https%3A%2F%2Fgithub.com%2Fo%2Fapp%0A%0A'
             page.keyboard.press('Escape'); set_alpha(is_secret=secret0, github_repo=al.get('github_repo'))
             # Handy: drei Erfassen-Buttons, Detailkarte vollständig sichtbar und ohne seitliches Scrollen
             mob = b.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, service_workers='block')
@@ -612,6 +640,7 @@ def main():
             # innerWidth wächst beim Herauszoomen mit: darum gegen die Gerätebreite und den Zoomfaktor prüfen
             zoom = m.evaluate('[window.innerWidth, window.visualViewport.scale]'); assert zoom[0] == vp['width'] and abs(zoom[1] - 1) < 0.01, ('Hub ist herausgezoomt', zoom)
             m.screenshot(path='/tmp/ph-hub-mobile.png')
+            assert m.evaluate("document.querySelector('.switch-label').getBoundingClientRect().height") >= 48 and m.locator('.hub-note').is_visible()
             m.locator('#more-menu a:has-text("GitHub")').tap(); m.wait_for_selector('h1:has-text("GitHub")'); assert m.locator('#more-menu').is_hidden()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
             m.locator('.fab').tap(); q = m.locator('.modal.sm textarea'); q.tap()

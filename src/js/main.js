@@ -10,7 +10,7 @@ import { parseQuickAdd, quickDayOf, QUICK_DAYS } from './parse.js';
 import { favoritesFirst } from './sorting.js';
 import { addDays } from './util.js';
 import { renderLogin } from './views/login.js';
-import { renderHub } from './views/hub.js';
+import { renderHub, paintSyncHint } from './views/hub.js';
 import { renderOverview } from './views/overview.js';
 import { renderProjects } from './views/projects.js';
 import { renderProject } from './views/project.js';
@@ -35,7 +35,7 @@ function startApp() {
   const sync = createSync({
     store, api,
     onChange: () => appRef?.reload(),
-    onStatus: (s) => { if (appRef) { appRef.S.status = s; setSyncLabel(s); if (s.state === 'auth') renderLogin(root, { api, message: 'Sitzung abgelaufen, bitte neu anmelden.' }); } },
+    onStatus: (s) => { if (appRef) { appRef.S.status = s; if (s.state !== 'syncing') { appRef.S.syncResult = s; paintSyncHint(root, ctx); } setSyncLabel(s); if (s.state === 'auth') renderLogin(root, { api, message: 'Sitzung abgelaufen, bitte neu anmelden.' }); } },
   });
   const app = createState({ sync, store, api });
   appRef = app;

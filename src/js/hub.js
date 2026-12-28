@@ -4,7 +4,7 @@ import { byDue } from './sorting.js';
 import { buildTimeline } from './timeline.js';
 import { byTarget } from './timeline.js';
 
-export const TILES = [['today', 'Heute und überfällig'], ['projects', 'Projekte'], ['goals', 'Anstehende Ziele'], ['recent', 'Zuletzt geöffnet'], ['week', 'Diese Woche'], ['status', 'Aktueller Stand'], ['sync', 'Sync-Hinweis']];
+export const TILES = [['today', 'Heute und überfällig'], ['note', 'Schnelle Notiz'], ['projects', 'Projekte'], ['goals', 'Anstehende Ziele'], ['recent', 'Zuletzt geöffnet'], ['week', 'Diese Woche'], ['status', 'Aktueller Stand'], ['sync', 'Sync-Hinweis']];
 const TILE_KEYS = TILES.map(([k]) => k);
 
 // Projekte, die der Hub zeigen darf
@@ -16,6 +16,22 @@ export function dueNow(items, now = new Date()) {
   const rank = (i) => (dueBucket(i.due_at, now) === 'overdue' ? 0 : 1);
   return list.sort((a, b) => rank(a) - rank(b) || byDue(a, b));
 }
+
+// Liste der Kachel «Heute und überfällig»; showPrs = false lässt die automatisch angelegten PR-Todos weg
+export const todayList = (items, now = new Date(), showPrs = true) => dueNow(showPrs ? items : items.filter((i) => !i.github_pr), now);
+
+// Freitext zur Notiz: erste Zeile ist der Titel, der Rest der Text. Ohne Deutung von #, @ oder !!. null = leer.
+export function noteFromText(text) {
+  const all = String(text || '').trim();
+  if (!all) return null;
+  const [first, ...rest] = all.split(/\r?\n/);
+  const chars = [...first.trim()];
+  if (chars.length <= 200) return { kind: 'note', title: chars.join(''), body: rest.join('\n').trim() };
+  return { kind: 'note', title: `${chars.slice(0, 199).join('')}…`, body: all };
+}
+
+// Sync-Hinweis nur bei einem echten Problem. «syncing» zählt nicht: sonst blitzt er nach jeder Änderung kurz auf.
+export const syncProblem = (state) => ['offline', 'server', 'rejected', 'error', 'auth'].includes(state);
 
 // Zeilen aller (nicht erledigten) Ziele mit Datum über alle Projekte, deren Timeline eingeblendet ist; nach Datum, höchstens `limit`.
 export function upcomingGoals(projects, goals, items, now = new Date(), limit = 6) {

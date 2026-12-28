@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dueNow, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, pushRecent, hubProjects } from '../src/js/hub.js';
+import { dueNow, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, pushRecent, hubProjects, todayList, noteFromText, syncProblem } from '../src/js/hub.js';
 
 const now = new Date(2026, 11, 21, 10, 0);
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).toISOString();
@@ -56,4 +56,26 @@ test('Stand-Notizen: neueste zuerst, Alter in Tagen, ausgeblendete fehlen', () =
 test('zuletzt geöffnet: neueste vorne, ohne Doppelte, begrenzt', () => {
   assert.deepEqual(pushRecent(['a', 'b', 'c'], 'b'), ['b', 'a', 'c']);
   assert.equal(pushRecent(['1', '2', '3'], '4', 3).length, 3);
+});
+
+test('Heute und überfällig: PR-Todos lassen sich ausblenden', () => {
+  const now = new Date(2026, 11, 28, 12);
+  const due = new Date(2026, 11, 28).toISOString();
+  const items = [{ id: 'a', kind: 'todo', done: false, due_at: due }, { id: 'b', kind: 'todo', done: false, due_at: due, github_pr: 'o/r#1' }];
+  assert.deepEqual(todayList(items, now).map((i) => i.id).sort(), ['a', 'b']);
+  assert.deepEqual(todayList(items, now, false).map((i) => i.id), ['a']);
+});
+
+test('Schnelle Notiz: erste Zeile ist der Titel, nichts wird gedeutet, leer ergibt null', () => {
+  assert.deepEqual(noteFromText('  Idee #1 @privat !!\n\nmehr dazu\nund noch mehr '), { kind: 'note', title: 'Idee #1 @privat !!', body: 'mehr dazu\nund noch mehr' });
+  assert.equal(noteFromText(' \n '), null);
+  const long = '😀'.repeat(300);
+  const n = noteFromText(long);
+  assert.equal([...n.title].length, 200);
+  assert.equal(n.body, long);
+});
+
+test('Sync-Hinweis: nicht während eines Durchgangs, nur bei Problemen', () => {
+  for (const s of ['syncing', 'ok', 'idle', undefined]) assert.equal(syncProblem(s), false, String(s));
+  for (const s of ['offline', 'server', 'rejected', 'error', 'auth']) assert.equal(syncProblem(s), true, s);
 });
