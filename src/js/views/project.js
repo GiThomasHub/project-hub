@@ -5,6 +5,7 @@ import { llmPanel } from './llm.js';
 import { timelineCard } from './timeline.js';
 import { rememberProject } from '../hub.js';
 import { projectMailText, sendByEmail } from '../mail.js';
+import { evalGrid } from '../repogrid.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
@@ -12,7 +13,7 @@ import { linkIcon, openClaude } from '../components.js';
 import { linkLabel, claudeUrl } from '../claude.js';
 import { isRepoName } from '../validate.js';
 import { repoCache, ensureRepos } from '../repos.js';
-import { repoBadges } from './github.js';
+import { repoFlags, repoMeta, gridContent } from './github.js';
 
 export function renderProject(root, ctx, id) {
   const { app, api } = ctx;
@@ -124,6 +125,19 @@ function progressCard(ctx, p, f) {
       } }, 'Speichern')));
 }
 
+// Angaben aus der GitHub-Ansicht, aufklappbar unter dem Repo-Link (standardmässig zu)
+function repoInfo(ctx, p) {
+  const f = repoCache(ctx);
+  if (!f.loaded) return null;
+  const r = f.repos.find((x) => x.full_name === p.github_repo);
+  const g = r && evalGrid(r);
+  return h('details', { class: 'repo-grid repo-info', open: f.openProjects.has(p.id) || null, ontoggle: (e) => { if (e.target.open) f.openProjects.add(p.id); else f.openProjects.delete(p.id); } },
+    h('summary', { class: 'muted small' }, 'GitHub-Angaben'),
+    r ? h('div', { class: 'repo-info-body' }, h('div', { class: 'row' }, repoFlags(r), repoMeta(r)),
+        g && h('div', { class: 'muted small' }, `Grundraster ${g.ok}/${g.total}`), g && gridContent(ctx, r, p, g))
+      : h('p', { class: 'muted small' }, 'Noch keine Angaben zu diesem Repo. Unter «GitHub» auf «Aktualisieren» drücken.'));
+}
+
 function linksCard(ctx, p) {
   const { app } = ctx;
   const links = Array.isArray(p.links) ? p.links : [];
@@ -132,8 +146,7 @@ function linksCard(ctx, p) {
   if (p.github_repo) rows.push(h('div', { class: 'row' }, iconEl('code'), h('a', { class: 'grow', href: `https://github.com/${p.github_repo}`, target: '_blank', rel: 'noopener noreferrer' }, p.github_repo), unlink('github_repo', 'GitHub-Verknüpfung')));
   if (p.github_repo) {
     ensureRepos(ctx);
-    const badges = repoBadges(repoCache(ctx).repos.find((r) => r.full_name === p.github_repo) || {}).filter(Boolean);
-    if (badges.length) rows.push(h('div', { class: 'meta repo-meta' }, badges));
+    rows.push(repoInfo(ctx, p));
   }
   if (p.pc_folder) rows.push(h('div', { class: 'row' }, iconEl('folder'), h('span', { class: 'kbd grow' }, p.pc_folder),
     h('button', { class: 'icon-btn', title: 'Pfad kopieren', 'aria-label': 'Pfad kopieren', onclick: async () => { try { await navigator.clipboard.writeText(p.pc_folder); toast('Pfad kopiert', 'ok'); } catch { toast('Kopieren nicht möglich', 'error'); } } }, iconEl('clipboard')), unlink('pc_folder', 'Ordner')));

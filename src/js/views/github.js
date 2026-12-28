@@ -18,6 +18,28 @@ export function repoBadges(r) {
   ];
 }
 
+// Kennzeichen, Kennzahlen, Sprache und letzter Push: in der GitHub-Ansicht und im Projekt gleich
+export const repoFlags = (r) => [r.private ? h('span', { class: 'badge' }, 'privat') : null, r.archived ? h('span', { class: 'badge' }, 'archiviert') : null];
+export const repoMeta = (r) => h('div', { class: 'meta' }, repoBadges(r), r.facts?.env_committed && h('span', { class: 'badge overdue' }, '.env eingecheckt'),
+  r.language && h('span', null, r.language), r.pushed_at && h('span', null, `Letzter Push ${formatDate(r.pushed_at)}`));
+
+// Offene Punkte des Grundrasters als Todos ins verknüpfte Projekt; gleiche offene Todos nicht doppelt anlegen
+async function addTodos({ app }, r, p, checks) {
+  const have = new Set(app.itemsOf(p.id, 'todo').filter((t) => !t.done).map((t) => t.title));
+  const fresh = checks.map((c) => `${r.full_name.split('/')[1]}: ${c.todo}`).filter((t) => !have.has(t));
+  for (const title of fresh) await app.actions.createItem({ kind: 'todo', title, project_id: p.id });
+  toast(fresh.length ? `${fresh.length} ${fresh.length === 1 ? 'Todo' : 'Todos'} in «${p.name}» angelegt` : 'Schon als Todo vorhanden', fresh.length ? 'ok' : 'info');
+}
+
+// Punkte des Grundrasters (g aus evalGrid) samt Knopf für die offenen
+export function gridContent(ctx, r, p, g) {
+  const missing = g.checks.filter((c) => !c.ok);
+  return [h('ul', null, g.checks.map((c) => h('li', { class: c.ok ? 'grid-ok' : 'grid-miss' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '○'), ' ', c.label, h('span', { class: 'sr-only' }, c.ok ? ' vorhanden' : ' fehlt'), c.hint && h('span', { class: 'muted' }, ` – ${c.hint}`)))),
+    missing.length > 0 && (p
+      ? h('button', { type: 'button', onclick: () => addTodos(ctx, r, p, missing) }, `${missing.length} ${missing.length === 1 ? 'offenen Punkt als Todo' : 'offene Punkte als Todos'} anlegen`)
+      : h('p', { class: 'muted small' }, 'Mit einem Projekt verknüpft lassen sich offene Punkte als Todos anlegen.'))];
+}
+
 export async function renderGithub(root, ctx, force = false) {
   const { app, api } = ctx;
   const f = repoCache(ctx);
@@ -49,33 +71,19 @@ export async function renderGithub(root, ctx, force = false) {
     catch (err) { toast(err.message, 'error'); }
   };
 
-  // Offene Punkte des Grundrasters als Todos ins verknüpfte Projekt; gleiche offene Todos nicht doppelt anlegen
-  const addTodos = async (r, p, checks) => {
-    const have = new Set(app.itemsOf(p.id, 'todo').filter((t) => !t.done).map((t) => t.title));
-    const fresh = checks.map((c) => `${r.full_name.split('/')[1]}: ${c.todo}`).filter((t) => !have.has(t));
-    for (const title of fresh) await app.actions.createItem({ kind: 'todo', title, project_id: p.id });
-    toast(fresh.length ? `${fresh.length} ${fresh.length === 1 ? 'Todo' : 'Todos'} in «${p.name}» angelegt` : 'Schon als Todo vorhanden', fresh.length ? 'ok' : 'info');
-  };
-
   const grid = (r, p) => {
     const g = evalGrid(r);
     if (!g) return null;
-    const missing = g.checks.filter((c) => !c.ok);
     return h('details', { class: 'repo-grid', open: f.open.has(r.full_name) || null, ontoggle: (e) => { if (e.target.open) f.open.add(r.full_name); else f.open.delete(r.full_name); } },
-      h('summary', { class: 'muted small' }, `Grundraster ${g.ok}/${g.total}`),
-      h('ul', null, g.checks.map((c) => h('li', { class: c.ok ? 'grid-ok' : 'grid-miss' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '○'), ' ', c.label, h('span', { class: 'sr-only' }, c.ok ? ' vorhanden' : ' fehlt'), c.hint && h('span', { class: 'muted' }, ` – ${c.hint}`)))),
-      missing.length > 0 && (p
-        ? h('button', { type: 'button', onclick: () => addTodos(r, p, missing) }, `${missing.length} ${missing.length === 1 ? 'offenen Punkt als Todo' : 'offene Punkte als Todos'} anlegen`)
-        : h('p', { class: 'muted small' }, 'Mit einem Projekt verknüpft lassen sich offene Punkte als Todos anlegen.')));
+      h('summary', { class: 'muted small' }, `Grundraster ${g.ok}/${g.total}`), gridContent(ctx, r, p, g));
   };
 
   const row = (r) => {
     const p = linked.get(r.full_name);
     return h('li', { class: `item${r.hidden ? ' repo-hidden' : ''}` }, h('div', { class: 'grow' },
-      ext(`https://github.com/${r.full_name}`, null, r.full_name), ' ', r.private ? h('span', { class: 'badge' }, 'privat') : null, r.archived ? h('span', { class: 'badge' }, 'archiviert') : null,
+      ext(`https://github.com/${r.full_name}`, null, r.full_name), ' ', repoFlags(r),
       r.description && h('div', { class: 'muted small' }, r.description),
-      h('div', { class: 'meta' }, repoBadges(r), r.facts?.env_committed && h('span', { class: 'badge overdue' }, '.env eingecheckt'),
-        r.language && h('span', null, r.language), r.pushed_at && h('span', null, `Letzter Push ${formatDate(r.pushed_at)}`)),
+      repoMeta(r),
       grid(r, p)),
       p ? h('a', { href: `#/project/${p.id}` }, `→ ${p.name}`) : h('button', { onclick: async () => { const np = await app.actions.createProject({ name: r.full_name.split('/')[1], github_repo: r.full_name }); await app.reload(); location.hash = `#/project/${np.id}`; } }, 'Als Projekt anlegen'),
       h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye')));
