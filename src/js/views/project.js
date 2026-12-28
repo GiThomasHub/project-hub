@@ -8,8 +8,8 @@ import { projectMailText, sendByEmail } from '../mail.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
-import { linkIcon, openClaudeCode } from '../components.js';
-import { linkLabel, claudeCodeUrl } from '../claude.js';
+import { linkIcon, openClaude } from '../components.js';
+import { linkLabel, claudeUrl } from '../claude.js';
 import { isRepoName } from '../validate.js';
 import { repoCache, ensureRepos } from '../repos.js';
 import { repoBadges } from './github.js';
@@ -151,7 +151,7 @@ function linksCard(ctx, p) {
     await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
   } }, '+ Link'));
   return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add,
-    claudeCodeUrl(p) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => openClaudeCode(p, null) }, iconEl('chat', { size: 16 }), ' Repo in Claude Code öffnen')));
+    claudeUrl(p) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => openClaude(p, null) }, iconEl('chat', { size: 16 }), ' Repo in Claude öffnen')));
 }
 
 // Gruppen-Filterleiste für Checkliste/Notizen: Alle/Allgemein/je Gruppe, "+ Gruppe" zum Anlegen,

@@ -5,7 +5,7 @@ import { prUrl } from './repogrid.js';
 import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { safeUrl } from './util.js';
-import { claudeKind, claudeCodeUrl, linkLabel } from './claude.js';
+import { claudeKind, claudeUrl, linkLabel } from './claude.js';
 import { itemMailText, sendByEmail } from './mail.js';
 import { todosToMarkdown } from './export.js';
 
@@ -93,7 +93,7 @@ export function fromLocalInputs(d, t) {
 // Nur gültige http(s)-Links anzeigen, auch wenn über einen anderen Weg etwas anderes gespeichert wurde
 export const itemLinks = (it) => (Array.isArray(it.links) ? it.links : []).filter((l) => safeUrl(l?.url));
 export const linkIcon = (url, size = 18) => iconEl(claudeKind(url) ? 'chat' : 'link', { size });
-export const openClaudeCode = (project, item) => window.open(claudeCodeUrl(project, item), '_blank', 'noopener');
+export const openClaude = (project, item) => window.open(claudeUrl(project, item), '_blank', 'noopener');
 
 // Links im Editor. get() übernimmt auch einen noch nicht hinzugefügten Link; null = Eingabe ist kein gültiger Link.
 export function linkEditor(initial, max = 20) {
@@ -247,12 +247,12 @@ export function openItemEditor(ctx, id) {
     };
     kind.addEventListener('change', sync); sync();
 
-    // Aufgabe in Claude Code öffnen: nur bei Todos in Projekten mit Repo. Der Prompt ist vorbelegt, abgeschickt wird dort von Hand.
-    const claudeBtn = h('button', { type: 'button', onclick: () => openClaudeCode(app.projectById(proj.value), { title: title.value, body: text.value }) }, iconEl('chat', { size: 16 }), ' In Claude Code öffnen');
+    // Aufgabe in Claude öffnen: nur bei Todos in Projekten mit Repo. Der Prompt ist vorbelegt, abgeschickt wird dort von Hand.
+    const claudeBtn = h('button', { type: 'button', onclick: () => openClaude(app.projectById(proj.value), { title: title.value, body: text.value }) }, iconEl('chat', { size: 16 }), ' In Claude öffnen');
     const refreshClaude = () => {
       const p = app.projectById(proj.value);
-      claudeBtn.hidden = kind.value !== 'todo' || !claudeCodeUrl(p);
-      claudeBtn.title = p?.is_secret || p?.llm_optout ? 'Öffnet nur das Repo: Bei geheimen oder für KI gesperrten Projekten wird kein Inhalt übergeben' : 'Titel und Text werden als Prompt vorbelegt';
+      claudeBtn.hidden = kind.value !== 'todo' || !claudeUrl(p);
+      claudeBtn.title = p?.is_secret || p?.llm_optout ? 'Übergibt nur den Repo-Link: Bei geheimen oder für KI gesperrten Projekten wird kein Inhalt übergeben' : 'Titel und Text werden als Prompt vorbelegt';
     };
     proj.addEventListener('change', refreshClaude); kind.addEventListener('change', refreshClaude); refreshClaude();
 

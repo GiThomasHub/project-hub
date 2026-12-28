@@ -1,17 +1,80 @@
 // Hub: Startseite mit Überblick; Bearbeitet wird in den jeweiligen Ansichten, der Hub führt nur dorthin.
-import { h, mount, projectIcon } from '../ui.js';
+import { h, mount, projectIcon, toast } from '../ui.js';
 import { itemRow } from '../components.js';
 import { PROJECT_SORT_KEYS, sortProjects, favoritesFirst } from '../sorting.js';
 import { iconEl } from '../icons.js';
-import { getPref, formatDate } from '../util.js';
+import { getPref, setPref, formatDate } from '../util.js';
 import { formatTarget } from '../timeline.js';
-import { TILES, hubProjects, dueNow, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, hiddenTiles, setTileHidden, recentIds } from '../hub.js';
+import { TILES, hubProjects, todayList, noteFromText, syncProblem, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, hiddenTiles, setTileHidden, recentIds } from '../hub.js';
 
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const STATUS_LABEL = { done: 'erledigt', overdue: 'überfällig', today: 'heute', open: '' };
 
 const tile = (key, title, ...kids) => h('section', { class: 'card hub-tile', dataset: { tile: key } }, h('h2', null, title), ...kids);
 const more = (href, label) => h('a', { class: 'small hub-more', href }, label);
+
+// Kachel «Heute und überfällig» mit Schalter für die PR-Todos (gilt für dieses Gerät).
+// Der Schalter zeichnet nur die Liste neu, damit er den Fokus behält.
+function todayTile(ctx, items, now) {
+  const heading = h('h2');
+  const body = h('div', { class: 'hub-today' });
+  const paint = (showPrs) => {
+    const due = todayList(items, now, showPrs);
+    const shown = due.slice(0, 7);
+    heading.textContent = `Heute und überfällig ${due.length ? `(${due.length})` : ''}`.trim();
+    mount(body, shown.length ? h('ul', { class: 'list' }, shown.map((i) => itemRow(ctx, i, { showProject: true }))) : h('p', { class: 'empty' }, 'Nichts Dringendes.'),
+      due.length > shown.length && h('p', { class: 'muted small' }, `+ ${due.length - shown.length} weitere`));
+  };
+  const showPrs = getPref('hub:prs', ['on', 'off'], 'on') === 'on';
+  const toggle = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: showPrs || null,
+    onchange: () => { setPref('hub:prs', toggle.checked ? 'on' : 'off'); paint(toggle.checked); },
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); toggle.click(); } } });
+  paint(showPrs);
+  return h('section', { class: 'card hub-tile', dataset: { tile: 'today' } },
+    h('div', { class: 'hub-head' }, heading, h('label', { class: 'switch-label' }, h('span', null, 'PRs anzeigen'), toggle)),
+    body, more('#/overview', 'Alle Todos anzeigen'));
+}
+
+// Kachel «Schnelle Notiz»: speichert als private Notiz. Der Entwurf bleibt beim Neuzeichnen erhalten (ctx.noteDraft).
+function noteTile(ctx, items) {
+  const input = h('textarea', { class: 'hub-note', rows: 3, maxlength: 100000, 'aria-label': 'Schnelle Notiz', placeholder: 'Kurz notieren …',
+    oninput: () => { ctx.noteDraft = input.value; },
+    onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } } });
+  input.value = ctx.noteDraft || '';
+  async function save() {
+    const note = noteFromText(input.value);
+    if (!note || ctx.savingNote) return;
+    ctx.savingNote = true;
+    try {
+      await ctx.app.actions.createItem(note);
+      ctx.noteDraft = '';
+      input.value = '';
+      input.blur();
+      toast('Notiz gespeichert', 'ok');
+      ctx.rerender();
+    } finally { ctx.savingNote = false; }
+  }
+  const latest = items.filter((i) => i.kind === 'note').sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 3);
+  return tile('note', 'Schnelle Notiz', input,
+    // mousedown abfangen: der Fokus bleibt im Textfeld, sonst könnte ein Neuzeichnen den Klick verschlucken
+    h('div', { class: 'row between' }, h('span', { class: 'muted small' }, 'Strg+Enter speichert'),
+      h('button', { type: 'button', class: 'primary', onmousedown: (e) => e.preventDefault(), onclick: save }, 'Notiz speichern')),
+    latest.length > 0 && h('ul', { class: 'list' }, latest.map((i) => itemRow(ctx, i))),
+    latest.length > 0 && h('a', { class: 'small hub-more', href: '#/overview', onclick: () => { ctx.openNotes = true; } }, 'Alle Notizen anzeigen'));
+}
+
+// Sync-Hinweis füllen oder verstecken. Massgebend ist das letzte abgeschlossene Ergebnis, nicht der laufende Durchgang.
+export function paintSyncHint(root, ctx) {
+  const box = root.querySelector('.hub-sync');
+  if (!box) return;
+  if (!syncProblem(ctx.app.S.syncResult?.state)) { box.hidden = true; return; }
+  ctx.sync.pendingCount().then((n) => {
+    if (!syncProblem(ctx.app.S.syncResult?.state)) return;
+    box.hidden = false;
+    box.replaceChildren(h('span', null, n ? `${n} Änderung${n === 1 ? '' : 'en'} noch nicht übertragen. ` : 'Synchronisation gestört. '),
+      h('button', { type: 'button', onclick: () => ctx.sync.sync().catch(() => {}) }, 'Jetzt synchronisieren'), ' ', h('a', { href: '#/settings' }, 'Details'));
+  }).catch(() => {});
+}
 
 export function renderHub(root, ctx) {
   const { app } = ctx;
@@ -23,14 +86,9 @@ export function renderHub(root, ctx) {
   const tiles = [];
 
   // Kachel 1: Heute und überfällig, mit Abhaken direkt hier
-  if (!hidden.has('today')) {
-    const due = dueNow(items, now);
-    const shown = due.slice(0, 7);
-    tiles.push(tile('today', `Heute und überfällig ${due.length ? `(${due.length})` : ''}`.trim(),
-      shown.length ? h('ul', { class: 'list' }, shown.map((i) => itemRow(ctx, i, { showProject: true }))) : h('p', { class: 'empty' }, 'Nichts Dringendes.'),
-      due.length > shown.length && h('p', { class: 'muted small' }, `+ ${due.length - shown.length} weitere`),
-      more('#/overview', 'Alle Todos anzeigen')));
-  }
+  if (!hidden.has('today')) tiles.push(todayTile(ctx, items, now));
+  // Kachel 4: schnelle Notiz als Freitext
+  if (!hidden.has('note')) tiles.push(noteTile(ctx, items));
 
   // Kachel 2: Projektkarten
   if (!hidden.has('projects')) {
@@ -83,17 +141,8 @@ export function renderHub(root, ctx) {
     }
   }
 
-  // Kachel 8: Sync-Hinweis, nur wenn etwas wartet oder nicht stimmt (Anzahl kommt asynchron)
-  const syncBox = h('div', { class: 'card hub-sync', role: 'status', hidden: true });
-  if (!hidden.has('sync')) {
-    const bad = ['offline', 'server', 'rejected', 'error', 'auth'].includes(app.S.status?.state);
-    ctx.sync.pendingCount().then((n) => {
-      if (!n && !bad) return;
-      syncBox.hidden = false;
-      syncBox.replaceChildren(h('span', null, n ? `${n} Änderung${n === 1 ? '' : 'en'} noch nicht übertragen. ` : 'Synchronisation gestört. '),
-        h('button', { type: 'button', onclick: () => ctx.sync.sync().catch(() => {}) }, 'Jetzt synchronisieren'), ' ', h('a', { href: '#/settings' }, 'Details'));
-    }).catch(() => {});
-  }
+  // Kachel 8: Sync-Hinweis, nur wenn etwas nicht stimmt
+  const syncBox = !hidden.has('sync') && h('div', { class: 'card hub-sync', role: 'status', hidden: true });
 
   const config = h('details', { class: 'hub-config' }, h('summary', { class: 'muted small' }, 'Kacheln anpassen'),
     h('div', { class: 'show-row' }, TILES.map(([key, label]) => h('label', { class: 'show-toggle' },
@@ -104,4 +153,5 @@ export function renderHub(root, ctx) {
     recent.length > 0 && h('div', { class: 'hub-recent', role: 'group', 'aria-label': 'Zuletzt geöffnet' }, h('span', { class: 'muted small' }, 'Zuletzt:'),
       recent.map((p) => h('a', { class: 'chip', href: `#/project/${p.id}` }, projectIcon(p, { size: 14 }), ` ${p.name}`))),
     h('div', { class: 'hub-grid' }, tiles), config);
+  paintSyncHint(root, ctx);
 }

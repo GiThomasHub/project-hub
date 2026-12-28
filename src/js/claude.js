@@ -1,4 +1,4 @@
-// Reine Logik (testbar): Claude-Links erkennen und Aufgaben mit vorbelegtem Prompt in Claude Code öffnen.
+// Reine Logik (testbar): Claude-Links erkennen und Aufgaben mit vorbelegtem Prompt in einem Claude-Chat öffnen.
 import { isRepoName } from './validate.js';
 
 const KINDS = [[/^\/chat\//, 'Claude-Chat'], [/^\/share\//, 'Geteilter Claude-Chat'], [/^\/project\//, 'Claude-Projekt'], [/^\/code\/./, 'Claude-Code-Session'], [/^\/(public\/)?artifacts?\//, 'Claude-Artefakt']];
@@ -20,15 +20,17 @@ export function claudePrompt(project, item, body = item.body || '') {
     '\nArbeite auf einem eigenen Branch und erstelle einen Draft-PR. Nie direkt auf main pushen.'].filter(Boolean).join('\n');
 }
 
-// Adresse für claude.ai/code mit gewähltem Repo. Der Prompt ist nur vorbelegt, abgeschickt wird von Hand.
+// Adresse für einen neuen Chat auf claude.ai. Der Text ist nur vorbelegt, abgeschickt wird von Hand.
+// Ein Repo lässt sich dort nicht per Adresse auswählen, darum steht sein Link im Text.
 // Geheime und für KI gesperrte Projekte: nur das Repo, kein Inhalt in der Adresse. null = kein Repo verknüpft.
-export function claudeCodeUrl(project, item = null) {
+export function claudeUrl(project, item = null) {
   if (!project || !isRepoName(project.github_repo)) return null;
-  const base = `https://claude.ai/code?repositories=${encodeURIComponent(project.github_repo)}`;
-  if (!item || project.is_secret || project.llm_optout) return base;
+  const repo = `Repository: https://github.com/${project.github_repo}`;
+  const chat = (text) => `https://claude.ai/new?q=${encodeURIComponent(text)}`;
+  if (!item || project.is_secret || project.llm_optout) return chat(`${repo}\n\n`);
   let body = item.body || '';
   for (;;) {
-    const url = `${base}&prompt=${encodeURIComponent(claudePrompt(project, item, body))}`;
+    const url = chat(`${repo}\n${claudePrompt(project, item, body)}`);
     if (url.length <= MAX_URL || !body) return url;
     body = [...body].slice(0, Math.floor([...body].length * 0.8)).join('').replace(/\s*…?$/, '');
     body = body.length > 40 ? `${body} …` : '';
