@@ -5,7 +5,7 @@ import { prUrl } from './repogrid.js';
 import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { safeUrl } from './util.js';
-import { claudeKind, claudeUrl, linkLabel } from './claude.js';
+import { claudeKind, claudeUrl, claudeCodeUrl, linkLabel } from './claude.js';
 import { itemMailText, sendByEmail } from './mail.js';
 import { todosToMarkdown } from './export.js';
 
@@ -94,6 +94,7 @@ export function fromLocalInputs(d, t) {
 export const itemLinks = (it) => (Array.isArray(it.links) ? it.links : []).filter((l) => safeUrl(l?.url));
 export const linkIcon = (url, size = 18) => iconEl(claudeKind(url) ? 'chat' : 'link', { size });
 export const openClaude = (project, item) => window.open(claudeUrl(project, item), '_blank', 'noopener');
+export const openClaudeCode = (project, item) => window.open(claudeCodeUrl(project, item), '_blank', 'noopener');
 
 // Links im Editor. get() übernimmt auch einen noch nicht hinzugefügten Link; null = Eingabe ist kein gültiger Link.
 export function linkEditor(initial, max = 20) {
@@ -247,12 +248,15 @@ export function openItemEditor(ctx, id) {
     };
     kind.addEventListener('change', sync); sync();
 
-    // Aufgabe in Claude öffnen: nur bei Todos in Projekten mit Repo. Der Prompt ist vorbelegt, abgeschickt wird dort von Hand.
-    const claudeBtn = h('button', { type: 'button', onclick: () => openClaude(app.projectById(proj.value), { title: title.value, body: text.value }) }, iconEl('chat', { size: 16 }), ' In Claude öffnen');
+    // Aufgabe in Claude (Chat) oder Claude Code öffnen: nur bei Todos in Projekten mit Repo. Der Prompt ist vorbelegt, abgeschickt wird dort von Hand.
+    const claudeButtons = [['In Claude öffnen', openClaude], ['In Claude Code öffnen', openClaudeCode]].map(([label, open]) =>
+      h('button', { type: 'button', onclick: () => open(app.projectById(proj.value), { title: title.value, body: text.value }) }, iconEl('chat', { size: 16 }), ` ${label}`));
     const refreshClaude = () => {
       const p = app.projectById(proj.value);
-      claudeBtn.hidden = kind.value !== 'todo' || !claudeUrl(p);
-      claudeBtn.title = p?.is_secret || p?.llm_optout ? 'Übergibt nur den Repo-Link: Bei geheimen oder für KI gesperrten Projekten wird kein Inhalt übergeben' : 'Titel und Text werden als Prompt vorbelegt';
+      for (const b of claudeButtons) {
+        b.hidden = kind.value !== 'todo' || !claudeUrl(p);
+        b.title = p?.is_secret || p?.llm_optout ? 'Übergibt nur das Repo: Bei geheimen oder für KI gesperrten Projekten wird kein Inhalt übergeben' : 'Titel und Text werden als Prompt vorbelegt';
+      }
     };
     proj.addEventListener('change', refreshClaude); kind.addEventListener('change', refreshClaude); refreshClaude();
 
@@ -278,12 +282,13 @@ export function openItemEditor(ctx, id) {
     body.append(
       field('Titel', title), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Art', kind)), h('div', { class: 'grow' }, field('Projekt', proj))),
       groupField, goalField,
-      field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau'), claudeBtn),
+      field('Text', text), h('div', { class: 'row' }, h('button', { type: 'button', onclick: showPreview }, 'Vorschau'), claudeButtons),
       moreBtn, moreBox,
-      h('div', { class: 'row between' },
+      doneNoteField,
+      h('div', { class: 'editor-actions' },
         h('div', { class: 'row' }, h('button', { class: 'danger', onclick: del }, 'Löschen'), h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: mail }, iconEl('mail'))),
-        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))),
-      doneBtn, doneNoteField);
+        doneBtn,
+        h('div', { class: 'row' }, h('button', { onclick: close }, 'Abbrechen'), h('button', { class: 'primary', onclick: save }, 'Speichern'))));
     fitTitle();
   });
 }

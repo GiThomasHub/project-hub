@@ -9,7 +9,7 @@ import { evalGrid } from '../repogrid.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
-import { linkIcon, openClaude } from '../components.js';
+import { linkIcon, openClaude, openClaudeCode } from '../components.js';
 import { linkLabel, claudeUrl } from '../claude.js';
 import { isRepoName } from '../validate.js';
 import { repoCache, ensureRepos } from '../repos.js';
@@ -156,15 +156,36 @@ function linksCard(ctx, p) {
     rows.push(h('div', { class: 'row' }, linkIcon(u), h('a', { class: 'grow', href: u, target: '_blank', rel: 'noopener noreferrer' }, linkLabel(l)),
       h('button', { class: 'icon-btn', 'aria-label': 'Link entfernen', onclick: async () => { await app.actions.updateProject(p.id, { links: links.filter((_, j) => j !== i) }); await app.reload(); } }, '✕')));
   }
-  const url = h('input', { placeholder: 'https://…', type: 'url' }); const title = h('input', { placeholder: 'Titel (optional)', maxlength: 100 });
-  const add = h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('div', { class: 'grow' }, title), h('button', { onclick: async () => {
+  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), ...linkAdd(ctx, p, links));
+}
+
+// Link hinzufügen: Die Eingabefelder erscheinen erst auf Knopfdruck. Der Entwurf bleibt beim Neuzeichnen erhalten.
+function linkAdd(ctx, p, links) {
+  const { app } = ctx;
+  const st = (ctx.filters[`link:${p.id}`] ||= { open: false, url: '', title: '', focus: false });
+  const claude = claudeUrl(p) && [['Repo in Claude öffnen', openClaude], ['Repo in Claude Code öffnen', openClaudeCode]].map(([label, open]) =>
+    h('button', { type: 'button', onclick: () => open(p, null) }, iconEl('chat', { size: 16 }), ` ${label}`));
+  if (!st.open) {
+    return [h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { st.open = true; st.focus = true; ctx.rerender(); } }, '+ Link'), claude)];
+  }
+  const close = () => { Object.assign(st, { open: false, url: '', title: '' }); ctx.rerender(); };
+  const submit = async () => {
     const u = safeUrl(url.value);
     if (!u) return toast('Nur http(s)-Links erlaubt', 'error');
     if (links.length >= 50) return toast('Maximal 50 Links', 'error');
-    await app.actions.updateProject(p.id, { links: [...links, { url: u, title: title.value.trim().slice(0, 100) }] }); await app.reload();
-  } }, '+ Link'));
-  return h('div', { class: 'card' }, ...rows, rows.length ? null : h('p', { class: 'muted small' }, 'Noch keine Links, Repo oder Ordner (Einstellungen).'), add,
-    claudeUrl(p) && h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => openClaude(p, null) }, iconEl('chat', { size: 16 }), ' Repo in Claude öffnen')));
+    const added = { url: u, title: title.value.trim().slice(0, 100) };
+    Object.assign(st, { open: false, url: '', title: '' }); // vor dem Speichern, sonst zeichnet das Speichern das Formular neu
+    await app.actions.updateProject(p.id, { links: [...links, added] }); await app.reload(); ctx.rerender();
+  };
+  const onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') close(); };
+  const url = h('input', { placeholder: 'https://…', type: 'url', 'aria-label': 'Link-Adresse', maxlength: 2000, oninput: () => { st.url = url.value; }, onkeydown });
+  const title = h('input', { placeholder: 'Titel (optional)', maxlength: 100, 'aria-label': 'Link-Titel', oninput: () => { st.title = title.value; }, onkeydown });
+  url.value = st.url; title.value = st.title;
+  if (st.focus) { st.focus = false; setTimeout(() => { if (url.isConnected) url.focus(); }, 0); }
+  return [h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('div', { class: 'grow' }, title)),
+    // mousedown abfangen: der Fokus bleibt im Feld, sonst könnte ein Neuzeichnen den Klick verschlucken
+    h('div', { class: 'row end', onmousedown: (e) => e.preventDefault() }, h('button', { type: 'button', onclick: close }, 'Abbrechen'), h('button', { type: 'button', class: 'primary', onclick: submit }, 'Hinzufügen')),
+    claude && h('div', { class: 'row' }, claude)];
 }
 
 // Gruppen-Filterleiste für Checkliste/Notizen: Alle/Allgemein/je Gruppe, "+ Gruppe" zum Anlegen,
