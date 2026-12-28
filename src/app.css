@@ -218,6 +218,11 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 .chip .x { border: 0; background: transparent; min-height: 0; padding: 0 5px; border-radius: 50%; color: var(--muted); line-height: 1.4; }
 .chip .x:hover { color: var(--danger); }
 /* "+ Gruppe" ist eine Aktion (etwas anlegen), kein Filter wie die übrigen Chips -- gestrichelter Rand statt Volltonfarbe. */
+/* Schnellbuttons für die Fälligkeit und Favoriten-Stern */
+.quick-days { margin: 0; } .quick-days .chip { min-height: 32px; } .quick-days .chip:disabled { opacity: .5; }
+.fav-btn { color: var(--muted); } .fav-btn.on, .fav-mark { color: var(--warn); }
+.fav-btn.on svg, .fav-mark svg { fill: currentColor; }
+.fav-title { font-size: 1.05rem; }
 .chip.add { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
 .chip.add:hover { border-color: var(--accent); color: var(--accent); }
 .group-chip { display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }

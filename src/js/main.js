@@ -6,6 +6,9 @@ import { createState } from './state.js';
 import { openItemEditor } from './components.js';
 import { h, mount, modal, field, toast, autoGrow } from './ui.js';
 import { icon, iconEl } from './icons.js';
+import { parseQuickAdd, quickDayOf, QUICK_DAYS } from './parse.js';
+import { favoritesFirst } from './sorting.js';
+import { addDays } from './util.js';
 import { renderLogin } from './views/login.js';
 import { renderHub } from './views/hub.js';
 import { renderOverview } from './views/overview.js';
@@ -55,7 +58,7 @@ function startApp() {
   // Standardzuordnung: im Projekt das Projekt, sonst Privat.
   function openQuickCapture() {
     const sel = h('select', { 'aria-label': 'Zuordnung' }, h('option', { value: '' }, 'Privat'),
-      app.S.projects.filter((p) => p.status !== 'archived').map((p) => h('option', { value: p.id }, p.name)));
+      favoritesFirst(app.S.projects.filter((p) => p.status !== 'archived')).map((p) => h('option', { value: p.id }, p.is_favorite ? `★ ${p.name}` : p.name)));
     const m = /^#\/project\/([0-9a-f-]{36})/.exec(location.hash);
     if (m && [...sel.options].some((o) => o.value === m[1])) sel.value = m[1];
     // Gruppe: nur relevant, wenn das gewählte Projekt bereits Gruppen hat (sonst bleibt das Feld versteckt).
@@ -77,16 +80,29 @@ function startApp() {
       placeholder: 'z. B. Steuern abgeben @privat #finanzen !! Freitag 17:00 ~30m',
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit('stay'); } } });
     const fit = autoGrow(input);
+    // Fälligkeit per Tipp: angetippter Tag hat Vorrang; ohne Tipp zeigt die Markierung das im Text erkannte Datum.
+    let day = null;
+    const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    const dayBtns = QUICK_DAYS.map(([n, label]) => h('button', { type: 'button', class: 'chip', dataset: { day: n }, onclick: () => { day = day === n ? null : n; paintDays(); } },
+      `${label} (${WD[addDays(new Date(), n).getDay()]})`));
+    function paintDays() {
+      const parsed = parseQuickAdd(input.value);
+      const isNote = parsed.kind === 'note';
+      const on = isNote ? null : day ?? quickDayOf(parsed);
+      dayBtns.forEach((b, n) => { b.disabled = isNote; b.classList.toggle('active', on === n); b.setAttribute('aria-pressed', String(on === n)); });
+    }
+    input.addEventListener('input', paintDays);
+    paintDays();
     modal('Schnell erfassen', (body, close) => {
       let busy = false; // Doppeltipp darf nicht zweimal erfassen
       submit = async (mode) => {
         if (busy || !input.value.trim()) return;
         busy = true;
         try {
-          const r = await app.actions.addQuick(input.value, sel.value || null, group.value || null);
+          const r = await app.actions.addQuick(input.value, sel.value || null, group.value || null, day);
           if (r.error) return toast(r.error, 'error');
           toast(r.note || 'Erfasst', r.note ? 'info' : 'ok');
-          if (mode === 'stay') { input.value = ''; fit(); input.focus(); return; }
+          if (mode === 'stay') { input.value = ''; day = null; paintDays(); fit(); input.focus(); return; }
           close();
           if (mode === 'open') openItemEditor(ctx, r.item.id);
         } finally { busy = false; }
@@ -94,6 +110,7 @@ function startApp() {
       const button = (mode, label, cls) => h('button', { type: 'button', class: cls, onclick: () => submit(mode) }, label);
       body.append(
         field('Titel', input, 'Notiz statt Todo: /notizen anhängen'),
+        h('div', { class: 'chips quick-days', role: 'group', 'aria-label': 'Fällig am', onmousedown: (e) => e.preventDefault() }, dayBtns),
         field('Zuordnung', sel),
         groupField,
         // mousedown abfangen: Fokus bleibt im Textfeld, die Tastatur bleibt offen und die Buttons verrutschen nicht

@@ -1,7 +1,8 @@
 // Hub: Startseite mit Überblick; Bearbeitet wird in den jeweiligen Ansichten, der Hub führt nur dorthin.
 import { h, mount, projectIcon } from '../ui.js';
 import { itemRow } from '../components.js';
-import { PROJECT_SORT_KEYS, sortProjects } from '../sorting.js';
+import { PROJECT_SORT_KEYS, sortProjects, favoritesFirst } from '../sorting.js';
+import { iconEl } from '../icons.js';
 import { getPref, formatDate } from '../util.js';
 import { formatTarget } from '../timeline.js';
 import { TILES, hubProjects, dueNow, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, hiddenTiles, setTileHidden, recentIds } from '../hub.js';
@@ -35,12 +36,12 @@ export function renderHub(root, ctx) {
   if (!hidden.has('projects')) {
     const sort = getPref('sort:projects', PROJECT_SORT_KEYS, 'open');
     const sums = new Map(projects.map((p) => [p.id, projectSummary(p, items, goals, now)]));
-    const ordered = sortProjects(projects, sort, (p) => sums.get(p.id).open);
+    const ordered = favoritesFirst(sortProjects(projects, sort, (p) => sums.get(p.id).open));
     const cards = ordered.slice(0, 8).map((p) => {
       const s = sums.get(p.id);
       return h('li', { class: 'hub-project' },
         h('a', { class: 'hub-project-link', href: `#/project/${p.id}` },
-          h('span', { class: 'hub-project-name' }, projectIcon(p, { size: 18 }), h('span', null, p.name)),
+          h('span', { class: 'hub-project-name' }, projectIcon(p, { size: 18 }), h('span', null, p.name), p.is_favorite && h('span', { class: 'fav-mark', title: 'Favorit' }, iconEl('star', { size: 14 }))),
           h('span', { class: 'muted small hub-meta' }, `${s.open} offen`, s.overdue ? h('span', { class: 'badge overdue' }, `${s.overdue} überfällig`) : null),
           s.total > 0 && h('progress', { max: String(s.total), value: String(s.done), 'aria-label': `Fortschritt ${p.name}` }),
           s.next && h('span', { class: 'muted small hub-next' }, `Ziel: ${formatTarget(s.next.goal.target_date)} · ${s.next.goal.title}`)));
