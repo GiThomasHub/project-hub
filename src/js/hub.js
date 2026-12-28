@@ -18,7 +18,8 @@ export function dueNow(items, now = new Date()) {
 }
 
 // Liste der Kachel «Heute und überfällig»; showPrs = false lässt die automatisch angelegten PR-Todos weg
-export const todayList = (items, now = new Date(), showPrs = true) => dueNow(showPrs ? items : items.filter((i) => !i.github_pr), now);
+export const todayList = (items, now = new Date(), showPrs = true) => dueNow(withoutPrs(items, showPrs), now);
+export const withoutPrs = (items, showPrs = true) => (showPrs ? items : items.filter((i) => !i.github_pr));
 
 // Freitext zur Notiz: erste Zeile ist der Titel, der Rest der Text. Ohne Deutung von #, @ oder !!. null = leer.
 export function noteFromText(text) {

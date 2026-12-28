@@ -1,5 +1,6 @@
 import { h, mount, colorClass, sortControl, tabList } from '../ui.js';
-import { itemRow, tagBar, byTag, copyTodosDialog } from '../components.js';
+import { itemRow, tagBar, byTag, copyTodosDialog, prSwitch, prsShown } from '../components.js';
+import { withoutPrs } from '../hub.js';
 import { iconEl } from '../icons.js';
 import { dueBucket, startOfDay, sortByKey, getPref, setPref } from '../util.js';
 import { itemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
@@ -29,11 +30,12 @@ export function renderOverview(root, ctx, route) {
   } });
 
   const inScope = (i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope);
-  const scoped = app.visibleItems().filter(inScope).filter((i) => i.kind === f.kind);
+  const scoped = withoutPrs(app.visibleItems().filter(inScope).filter((i) => i.kind === f.kind), prsShown());
   const all = byTag(scoped, f.tag);
   const kids = [h('div', { class: 'row between' }, h('h1', null, f.kind === 'todo' ? 'Übersicht' : 'Notizen'), scopeSel),
     tabList({ label: 'Übersichtsbereiche', items: [['todo', 'Todos'], ['note', 'Notizen']], active: f.kind, onSelect: (k) => { f.kind = k; ctx.rerender(); } }),
-    tagBar(ctx, scoped, f)];
+    tagBar(ctx, scoped, f),
+    f.kind === 'todo' && h('div', { class: 'row pr-row' }, prSwitch(ctx))];
 
   if (f.kind === 'note') {
     const notes = sortItems(all, sortOf('notes'), app.projectById);

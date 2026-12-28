@@ -152,7 +152,7 @@ details.archive { margin-top: 12px; }
 /* Planer */
 .planner { display: flex; flex-direction: column; gap: 12px; } /* Tage untereinander, Seite scrollt */
 .daycol { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; min-height: 96px; }
-.daycol.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.daycol.today { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 4%, var(--panel)); } /* heute: dezent hervorgehoben */
 .daycol h3 { margin: 0 0 6px; font-size: .95rem; display: flex; justify-content: space-between; gap: 8px; }
 .daycol .item { padding: 7px 4px; font-size: .98rem; }
 .daycol .empty { padding: 6px 2px; font-size: .88rem; }
@@ -335,3 +335,19 @@ input[type=checkbox].switch::before { content: ''; position: absolute; top: 3px;
 input[type=checkbox].switch:checked { background: var(--accent); border-color: var(--accent); }
 input[type=checkbox].switch:checked::before { top: 1px; left: 17px; width: 14px; height: 14px; background: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) { input[type=checkbox].switch, input[type=checkbox].switch::before { transition: none; } }
+
+/* «PRs anzeigen» in Übersicht, Planung und Projekt-Checkliste */
+.pr-row .switch-label { margin-block: -6px; }
+.row.end.pr-row .switch-label { margin-left: 0; margin-right: auto; }
+.row.pr-row:not(.end) { justify-content: flex-end; }
+
+/* GitHub-Ansicht: Aktionen rechts; am Handy eine Spalte, Aktionen unter den Angaben */
+.repo-item > .grow { min-width: 0; overflow-wrap: break-word; }
+.repo-actions { display: flex; gap: 10px; align-items: center; }
+a.btn-project { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; text-decoration: none; }
+a.btn-project:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+@media (max-width: 760px) {
+  .item.repo-item { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .repo-item > .grow { flex: none; }
+  .repo-actions { justify-content: space-between; }
+}

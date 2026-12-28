@@ -2,7 +2,7 @@ import { h, modal, field, toast, confirmDialog, projectIcon, autoGrow } from './
 import { iconEl } from './icons.js';
 import { byTarget } from './timeline.js';
 import { prUrl } from './repogrid.js';
-import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput } from './util.js';
+import { isMidnight, formatDue, dueBucket, formatBytes, uuid, esc, parseTagInput, getPref, setPref } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { safeUrl } from './util.js';
 import { claudeKind, claudeUrl, claudeCodeUrl, linkLabel } from './claude.js';
@@ -335,6 +335,19 @@ export function attachmentsBlock(ctx, scope) {
 export { esc };
 
 
+// Schalter «PRs anzeigen»: eine Einstellung für Hub, Übersicht, Planung und Projekt (gilt für dieses Gerät).
+// Ohne paint wird die Seite neu gezeichnet und der Fokus zurück auf den Schalter gesetzt.
+export const prsShown = () => getPref('hub:prs', ['on', 'off'], 'on') === 'on';
+export function prSwitch(ctx, paint = null) {
+  const toggle = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: prsShown() || null,
+    onchange: () => {
+      setPref('hub:prs', toggle.checked ? 'on' : 'off');
+      if (paint) paint(toggle.checked); else { ctx.rerender(); document.querySelector('input.switch')?.focus(); }
+    },
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); toggle.click(); } } });
+  return h('label', { class: 'switch-label' }, h('span', null, 'PRs anzeigen'), toggle);
+}
+
 // Todos als Text/Markdown kopieren: Aufzählung, nummeriert oder Checkliste
 export function copyTodosDialog(todos, projectName = null) {
   modal('Todos kopieren', (body, close) => {
@@ -348,10 +361,15 @@ export function copyTodosDialog(todos, projectName = null) {
     const update = () => { out.value = todosToMarkdown(todos, { style: style.value, withDue: due.checked, withTags: tags.checked, onlyOpen: onlyOpen.checked, projectName: withTitle.checked ? projectName : null }); };
     [style, due, tags, onlyOpen, withTitle].forEach((e) => e.addEventListener('change', update));
     update();
+    // Verweigert der Browser die Zwischenablage, klappt es oft noch über die markierte Vorschau
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(out.value); return true; }
+      catch { out.focus(); out.select(); try { return document.execCommand('copy'); } catch { return false; } }
+    };
     body.append(field('Format', style), h('div', { class: 'row' }, dueL, tagsL, openL, projectName ? titleL : null), field('Vorschau', out),
       h('div', { class: 'row end' }, h('button', { onclick: close }, 'Schliessen'), h('button', { class: 'primary', title: 'Kopieren', 'aria-label': 'Kopieren', onclick: async () => {
-        try { await navigator.clipboard.writeText(out.value); toast('In die Zwischenablage kopiert', 'ok'); close(); }
-        catch { out.select(); toast('Automatisches Kopieren nicht möglich: Text ist markiert, bitte Strg+C drücken', 'error'); }
+        if (await copy()) { close(); toast('In die Zwischenablage kopiert', 'ok'); }
+        else { out.select(); toast('Automatisches Kopieren nicht möglich: Text ist markiert, bitte Strg+C drücken', 'error'); }
       } }, iconEl('clipboard'), ' Kopieren')));
   });
 }

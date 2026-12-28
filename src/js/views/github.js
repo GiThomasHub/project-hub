@@ -80,13 +80,13 @@ export async function renderGithub(root, ctx, force = false) {
 
   const row = (r) => {
     const p = linked.get(r.full_name);
-    return h('li', { class: `item${r.hidden ? ' repo-hidden' : ''}` }, h('div', { class: 'grow' },
+    return h('li', { class: `item repo-item${r.hidden ? ' repo-hidden' : ''}` }, h('div', { class: 'grow' },
       ext(`https://github.com/${r.full_name}`, null, r.full_name), ' ', repoFlags(r),
       r.description && h('div', { class: 'muted small' }, r.description),
       repoMeta(r),
       grid(r, p)),
-      p ? h('a', { href: `#/project/${p.id}` }, `→ ${p.name}`) : h('button', { onclick: async () => { const np = await app.actions.createProject({ name: r.full_name.split('/')[1], github_repo: r.full_name }); await app.reload(); location.hash = `#/project/${np.id}`; } }, 'Als Projekt anlegen'),
-      h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye')));
+      h('div', { class: 'repo-actions' }, p ? h('a', { class: 'btn-project', href: `#/project/${p.id}` }, `→ ${p.name}`) : h('button', { onclick: async () => { const np = await app.actions.createProject({ name: r.full_name.split('/')[1], github_repo: r.full_name }); await app.reload(); location.hash = `#/project/${np.id}`; } }, 'Als Projekt anlegen'),
+      h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye'))));
   };
 
   mount(root, h('div', { class: 'row between' }, h('h1', null, 'GitHub'), hasToken ? refresh : h('a', { href: '#/settings' }, 'Token hinterlegen →')),

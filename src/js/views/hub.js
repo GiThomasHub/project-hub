@@ -1,9 +1,9 @@
 // Hub: Startseite mit Überblick; Bearbeitet wird in den jeweiligen Ansichten, der Hub führt nur dorthin.
 import { h, mount, projectIcon, toast } from '../ui.js';
-import { itemRow } from '../components.js';
+import { itemRow, prSwitch, prsShown } from '../components.js';
 import { PROJECT_SORT_KEYS, sortProjects, favoritesFirst } from '../sorting.js';
 import { iconEl } from '../icons.js';
-import { getPref, setPref, formatDate } from '../util.js';
+import { getPref, formatDate } from '../util.js';
 import { formatTarget } from '../timeline.js';
 import { TILES, hubProjects, todayList, noteFromText, syncProblem, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, hiddenTiles, setTileHidden, recentIds } from '../hub.js';
 
@@ -14,7 +14,6 @@ const tile = (key, title, ...kids) => h('section', { class: 'card hub-tile', dat
 const more = (href, label) => h('a', { class: 'small hub-more', href }, label);
 
 // Kachel «Heute und überfällig» mit Schalter für die PR-Todos (gilt für dieses Gerät).
-// Der Schalter zeichnet nur die Liste neu, damit er den Fokus behält.
 function todayTile(ctx, items, now) {
   const heading = h('h2');
   const body = h('div', { class: 'hub-today' });
@@ -25,13 +24,10 @@ function todayTile(ctx, items, now) {
     mount(body, shown.length ? h('ul', { class: 'list' }, shown.map((i) => itemRow(ctx, i, { showProject: true }))) : h('p', { class: 'empty' }, 'Nichts Dringendes.'),
       due.length > shown.length && h('p', { class: 'muted small' }, `+ ${due.length - shown.length} weitere`));
   };
-  const showPrs = getPref('hub:prs', ['on', 'off'], 'on') === 'on';
-  const toggle = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: showPrs || null,
-    onchange: () => { setPref('hub:prs', toggle.checked ? 'on' : 'off'); paint(toggle.checked); },
-    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); toggle.click(); } } });
-  paint(showPrs);
+  const toggle = prSwitch(ctx, paint); // zeichnet nur die Liste neu, der Schalter behält den Fokus
+  paint(prsShown());
   return h('section', { class: 'card hub-tile', dataset: { tile: 'today' } },
-    h('div', { class: 'hub-head' }, heading, h('label', { class: 'switch-label' }, h('span', null, 'PRs anzeigen'), toggle)),
+    h('div', { class: 'hub-head' }, heading, toggle),
     body, more('#/overview', 'Alle Todos anzeigen'));
 }
 

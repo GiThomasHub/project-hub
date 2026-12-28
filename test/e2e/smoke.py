@@ -114,7 +114,11 @@ def main():
             page.select_option('.modal select', 'numbered')
             txt = page.locator('.modal textarea').input_value()
             assert '\n1. Erstes Todo' in txt and '\n3. Drittes Todo' in txt, txt
-            page.click('.modal button:has-text("Schliessen")')
+            # «Kopieren» schliesst den Dialog, auch wenn die Zwischenablage-Schnittstelle verweigert
+            page.click('.modal button:has-text("Kopieren")'); page.wait_for_selector('.modal', state='detached')
+            page.evaluate("window.__w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = () => Promise.reject(new Error('nein')); 0")
+            page.click('button[title="Todos kopieren"]'); page.click('.modal button:has-text("Kopieren")'); page.wait_for_selector('.modal', state='detached')
+            page.evaluate("navigator.clipboard.writeText = window.__w; 0")
             # Projekt-Checkliste: Sortierung rechts oberhalb der Liste, Kopieren/E-Mail links davon; Stift nur bei «Manuell»
             psel = page.locator('select[aria-label="Sortieren nach (Checkliste)"]')
             assert psel.input_value() == 'created_asc' and psel.locator('option').all_inner_texts() == ['Alphabetisch', 'Neuste zuerst', 'Älteste zuerst', 'Fälligkeit', 'Manuell']  # Standard: Älteste zuerst
@@ -595,6 +599,16 @@ def main():
             page.click('.hub-sync button'); page.wait_for_selector('.hub-sync', state='hidden')
             errors[:] = [e for e in errors if '503 (Service Unavailable)' not in e]  # oben absichtlich ausgelöst
             page.click('.nav a[data-href="#/overview"]')
+            # PR-Schalter in Übersicht, Planung und Projekt: eine gemeinsame Einstellung
+            pr = lambda: page.locator('main .item:has-text("PR app#7")').count()
+            alpha = [k for k, v in tables['projects'].items() if v['name'] == 'Alpha'][0]
+            page.evaluate("location.hash = '#/overview'"); page.click('main [role=tab]:has-text("Todos")'); page.wait_for_timeout(600)
+            assert pr() == 1; page.locator('main .switch').click(); assert pr() == 0 and page.locator('main .switch').evaluate('e => e === document.activeElement')
+            for route in ('#/planner', f'#/project/{alpha}', '#/hub'):
+                page.evaluate(f"location.hash = '{route}'"); page.wait_for_selector('main .switch'); page.wait_for_timeout(300)
+                assert pr() == 0 and not page.locator('main .switch').is_checked(), route
+            page.evaluate("location.hash = '#/planner'"); page.wait_for_selector('.daycol.today'); page.locator('main .switch').click(); assert pr() == 1
+            assert page.locator('.daycol.today').evaluate("e => getComputedStyle(e).boxShadow") == 'none'
             # Mobil-Layout
             page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(200)
             nav_box = page.locator('nav.nav').bounding_box()
@@ -674,6 +688,13 @@ def main():
             m.screenshot(path='/tmp/ph-hub-mobile.png')
             assert m.evaluate("document.querySelector('.switch-label').getBoundingClientRect().height") >= 48 and m.locator('.hub-note').is_visible()
             m.locator('#more-menu a:has-text("GitHub")').tap(); m.wait_for_selector('h1:has-text("GitHub")'); assert m.locator('#more-menu').is_hidden()
+            # GitHub am Handy: eine Spalte, Aktionen unter den Angaben, Projektlink als Button
+            m.wait_for_selector('.repo-item'); assert m.locator('.repo-item a.btn-project').count() >= 1
+            for it in m.locator('.repo-item').all():
+                g = it.locator(':scope > .grow').bounding_box(); a = it.locator('.repo-actions').bounding_box()
+                assert a['y'] >= g['y'] + g['height'] - 1 and abs(a['x'] - g['x']) < 2, (g, a)
+            assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            m.screenshot(path='/tmp/ph-gh-mobile.png')
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
             m.locator('.fab').tap(); q = m.locator('.modal.sm textarea'); q.tap()
             q.fill('Handy eins'); m.locator('button:has-text("Erfassen + weiter")').tap(); m.wait_for_timeout(300)

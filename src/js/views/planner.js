@@ -1,5 +1,6 @@
 import { h, mount } from '../ui.js';
-import { itemRow } from '../components.js';
+import { itemRow, prSwitch, prsShown } from '../components.js';
+import { withoutPrs } from '../hub.js';
 import { buildDays, groupPlan } from '../planlogic.js';
 
 const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -16,7 +17,7 @@ export function renderPlanner(root, ctx) {
   const scopeSel = h('select', { class: 'compact', 'aria-label': 'Projekt', onchange: (e) => { f.scope = e.target.value; ctx.rerender(); } },
     h('option', { value: 'all' }, 'Alle Projekte'), h('option', { value: 'private' }, 'Privat'), shown.map((p) => h('option', { value: p.id }, p.name)));
   scopeSel.value = f.scope;
-  const todos = app.visibleItems().filter((i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope));
+  const todos = withoutPrs(app.visibleItems(), prsShown()).filter((i) => f.scope === 'all' || (f.scope === 'private' ? !i.project_id : i.project_id === f.scope));
   const g = groupPlan(todos, now, days);
   const todayKey = days.find((d) => d.date.toDateString() === now.toDateString())?.key;
 
@@ -31,7 +32,7 @@ export function renderPlanner(root, ctx) {
   mount(root,
     h('div', { class: 'row between' }, h('h1', null, 'Planung'), scopeSel),
     h('div', { class: 'row' }, h('button', { onclick: () => { f.start -= step; ctx.rerender(); }, 'aria-label': 'Früher' }, '‹'),
-      h('button', { onclick: () => { f.start = 0; ctx.rerender(); } }, 'Heute'), h('button', { onclick: () => { f.start += step; ctx.rerender(); }, 'aria-label': 'Später' }, '›')),
+      h('button', { onclick: () => { f.start = 0; ctx.rerender(); } }, 'Heute'), h('button', { onclick: () => { f.start += step; ctx.rerender(); }, 'aria-label': 'Später' }, '›'), prSwitch(ctx)),
     g.overdue.length ? h('div', { class: 'card' }, h('h3', null, `Überfällig (${g.overdue.length})`), h('ul', { class: 'list' }, g.overdue.map((i) => itemRow(ctx, i, { showProject: true })))) : null,
     h('div', { class: 'planner' }, days.map(col)),
     h('div', { class: 'more' },
