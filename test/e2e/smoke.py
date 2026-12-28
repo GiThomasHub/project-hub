@@ -556,7 +556,13 @@ def main():
             page.wait_for_selector('.repo-grid button'); page.click('.repo-grid button'); page.wait_for_timeout(400)
             assert len([r for r in tables['items'].values() if str(r['title']).startswith('app: ')]) == 6, 'Todos doppelt'
             page.click('a:has-text("→ Alpha")'); page.wait_for_selector('h1:has-text("Alpha")')
-            assert page.locator('.repo-meta a:has-text("2 offene PRs")').count() == 1
+            info = page.locator('.repo-info')  # GitHub-Angaben: zu, erst nach Aufklappen sichtbar
+            assert info.get_attribute('open') is None and not info.locator('a:has-text("2 offene PRs")').is_visible()
+            info.locator('summary').click(); page.wait_for_timeout(200)
+            t = info.inner_text(); assert all(x in t for x in ('privat', '2 offene PRs (1 Draft)', 'CI rot', 'Python', 'Letzter Push', 'Grundraster', 'pip/venv')) and info.locator('.grid-miss').count() == 6, t
+            page.screenshot(path='/tmp/ph-repoinfo.png')
+            page.locator('.card-head button[aria-label="Bearbeiten"]').first.click(); page.wait_for_timeout(200); page.click('button:has-text("Abbrechen")'); page.wait_for_timeout(200)
+            assert page.locator('.repo-info').get_attribute('open') is not None, 'bleibt beim Neuzeichnen offen'
             assert page.locator('.item:has-text("PR app#7") a:has-text("PR öffnen")').get_attribute('href') == 'https://github.com/o/app/pull/7'
             page.screenshot(path='/tmp/ph-prtodo.png')
             for k in [k for k, r in tables['items'].items() if str(r['title']).startswith('app: ')]: tables['items'][k] = {**tables['items'][k], 'deleted_at': '2099-01-01T00:00:00Z', 'updated_at': '2099-01-01T00:00:00Z', 'server_ts': ts()}

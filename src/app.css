@@ -211,7 +211,12 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 a.badge:hover { border-color: var(--accent); }
 .repo-grid { margin-top: 6px; } .repo-grid ul { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 2px 14px; font-size: .88rem; }
 .grid-ok { color: var(--ok); } .grid-miss { color: var(--text); }
-.repo-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 28px; }
+.repo-info { margin: 0 0 0 28px; }
+.repo-info summary { cursor: pointer; padding: 4px 0; }
+.repo-info-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.repo-info-body ul { align-self: stretch; }
+.repo-info .row { gap: 4px 6px; font-size: .8rem; color: var(--muted); }
+.repo-info .row .meta { display: contents; } /* Kennzahlen in derselben Zeile wie «privat» */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .note-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -305,10 +310,10 @@ button.link { background: none; border: 0; padding: 0; min-height: 0; color: var
 .hub-head h2 { margin: 0; }
 .hub-today { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .hub-note { min-height: 76px; }
-/* Switch nach Material 3: Spur 52x32, Griff 16 px (aus) bzw. 24 px (ein); das Label gibt 48 px Trefferhöhe */
-.switch-label { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin: -8px 0 -8px auto; cursor: pointer; font-size: .85rem; color: var(--muted); }
-input[type=checkbox].switch { appearance: none; position: relative; width: 52px; height: 32px; margin: 0; border: 2px solid var(--muted); border-radius: 999px; background: var(--bg); cursor: pointer; transition: background-color .15s, border-color .15s; }
-input[type=checkbox].switch::before { content: ''; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: all .15s; }
+/* Switch nach Material 3, verkleinert passend zur Kachelüberschrift: Spur 36x20, Griff 10 px (aus) bzw. 14 px (ein); das Label bleibt 48 px hoch antippbar */
+.switch-label { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin: -12px 0 -12px auto; cursor: pointer; font-size: .85rem; color: var(--muted); }
+input[type=checkbox].switch { appearance: none; position: relative; width: 36px; height: 20px; margin: 0; border: 2px solid var(--muted); border-radius: 999px; background: var(--bg); cursor: pointer; transition: background-color .15s, border-color .15s; }
+input[type=checkbox].switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); transition: all .15s; }
 input[type=checkbox].switch:checked { background: var(--accent); border-color: var(--accent); }
-input[type=checkbox].switch:checked::before { top: 2px; left: 22px; width: 24px; height: 24px; background: var(--accent-text); }
+input[type=checkbox].switch:checked::before { top: 1px; left: 17px; width: 14px; height: 14px; background: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) { input[type=checkbox].switch, input[type=checkbox].switch::before { transition: none; } }

@@ -2,7 +2,7 @@
 import { startOfDay } from './util.js';
 
 const EVERY = 30 * 60 * 1000;
-export const repoCache = (ctx) => (ctx.filters.github ||= { showHidden: false, filter: 'all', open: new Set(), repos: [], hasToken: false, loaded: false });
+export const repoCache = (ctx) => (ctx.filters.github ||= { showHidden: false, filter: 'all', open: new Set(), openProjects: new Set(), repos: [], hasToken: false, loaded: false });
 
 export async function loadRepos(ctx) {
   const f = repoCache(ctx);
