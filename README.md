@@ -17,6 +17,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - «Per E-Mail senden»: Text kopieren und Mailprogramm öffnen (kein E-Mail-Eingang)
 - GitHub: Repo-Übersicht mit offenen PRs, Issues, CI-Status, Filtern und Grundraster (README, CLAUDE.md, CI, uv …); offene PRs erscheinen als Todos mit Fälligkeit heute; `todo.md` per Draft-PR ins Projekt-Repo (nie direkt auf main)
 - LLM-Buttons (Challenge me, Zusätzliche Inputs, Strukturieren) mit eigenem Claude-API-Key
+- Claude einbinden: Chats, Projekte und Code-Sessions pro Projekt oder Todo verlinken, Todos mit vorbelegtem Prompt in Claude Code öffnen (bei geheimen und für KI gesperrten Projekten ohne Inhalt)
 - Offline-fähig, Sync über mehrere Geräte
 
 ## Start

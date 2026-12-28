@@ -100,7 +100,7 @@ export function createState({ sync, store, api }) {
     async createItem(fields) {
       const kind = fields.kind || 'todo';
       const list = S.items.filter((i) => i.project_id === (fields.project_id ?? null) && i.kind === kind);
-      const row = { id: uuid(), kind, title: '', body: '', done: false, priority: 0, tags: [], project_id: null, group_id: null, due_at: null, due_has_time: false, plan_day: null, goal_id: null, est_minutes: null, ...fields, sort_key: lastKey(list.sort(sortByKey)) };
+      const row = { id: uuid(), kind, title: '', body: '', done: false, priority: 0, tags: [], project_id: null, group_id: null, due_at: null, due_has_time: false, plan_day: null, goal_id: null, links: [], est_minutes: null, ...fields, sort_key: lastKey(list.sort(sortByKey)) };
       if (kind === 'note') { row.done = false; row.due_at = null; row.due_has_time = false; }
       const saved = await sync.mutate('items', row);
       await reload();

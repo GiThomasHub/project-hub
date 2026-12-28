@@ -81,6 +81,7 @@ do $$ declare d boolean; begin
 end $$;
 
 -- Check-Constraints
+select pg_temp.expect_fail($q$insert into public.items (id, title, links) values (gen_random_uuid(), 'x', '{"url":"x"}')$q$, 'items.links muss eine Liste sein');
 select pg_temp.expect_fail($q$insert into public.items (id, title, kind, done) values (gen_random_uuid(), 'x', 'note', true)$q$, 'Notiz darf nicht erledigt sein');
 select pg_temp.expect_fail($q$insert into public.projects (id, name, github_repo) values (gen_random_uuid(), 'x', 'https://evil')$q$, 'github_repo Format');
 select pg_temp.expect_fail($q$insert into public.items (id, title, kind, recur) values (gen_random_uuid(), 'x', 'note', 'weekly')$q$, 'Wiederholung nur bei Todos');
