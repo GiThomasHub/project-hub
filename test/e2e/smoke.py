@@ -615,6 +615,8 @@ def main():
             page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.wait_for_selector('.modal')
             page.click('.modal button:has-text("In Claude öffnen")')
             u = page.evaluate('window.__o[0]'); assert u.startswith('https://claude.ai/new?q=Repository%3A%20https%3A%2F%2Fgithub.com%2Fo%2Fapp') and 'Erstes%20Todo' in u, u
+            page.click('.modal button:has-text("In Claude Code öffnen")')
+            u = page.evaluate('window.__o[1]'); assert u.startswith('https://claude.ai/code?repositories=o%2Fapp&prompt=') and 'Erstes%20Todo' in u, u
             page.click('.modal .toggle'); page.fill('.link-edit input[type=url]', 'javascript:alert(1)'); page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_timeout(200)
             assert page.locator('.modal').count() == 1, 'ungültiger Link darf nicht gespeichert werden'
             page.fill('.link-edit input[type=url]', 'https://claude.ai/chat/abc'); page.locator('.link-edit').scroll_into_view_if_needed(); page.screenshot(path='/tmp/ph-claude.png')
@@ -644,6 +646,9 @@ def main():
             set_alpha(is_secret=True); page.evaluate("window.__o = []; window.open = (u) => { window.__o.push(u); return null; }; 0")
             page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.click('.modal button:has-text("In Claude öffnen")')
             assert page.evaluate('window.__o[0]') == 'https://claude.ai/new?q=Repository%3A%20https%3A%2F%2Fgithub.com%2Fo%2Fapp%0A%0A'
+            page.click('.modal button:has-text("In Claude Code öffnen")')
+            assert page.evaluate('window.__o[1]') == 'https://claude.ai/code?repositories=o%2Fapp'
+            assert page.locator('main button:has-text("Repo in Claude öffnen")').count() == 1 and page.locator('main button:has-text("Repo in Claude Code öffnen")').count() == 1
             page.keyboard.press('Escape'); set_alpha(is_secret=secret0, github_repo=al.get('github_repo'))
             # Handy: drei Erfassen-Buttons, Detailkarte vollständig sichtbar und ohne seitliches Scrollen
             mob = b.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, service_workers='block')

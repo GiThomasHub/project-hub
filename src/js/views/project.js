@@ -9,7 +9,7 @@ import { evalGrid } from '../repogrid.js';
 import { safeUrl, nowIso, formatDate, getPref, setPref } from '../util.js';
 import { projectItemSortOptions, sortItems, SORT_ALIASES } from '../sorting.js';
 import { enableDnd } from '../dnd.js';
-import { linkIcon, openClaude } from '../components.js';
+import { linkIcon, openClaude, openClaudeCode } from '../components.js';
 import { linkLabel, claudeUrl } from '../claude.js';
 import { isRepoName } from '../validate.js';
 import { repoCache, ensureRepos } from '../repos.js';
@@ -163,7 +163,8 @@ function linksCard(ctx, p) {
 function linkAdd(ctx, p, links) {
   const { app } = ctx;
   const st = (ctx.filters[`link:${p.id}`] ||= { open: false, url: '', title: '', focus: false });
-  const claude = claudeUrl(p) && h('button', { type: 'button', onclick: () => openClaude(p, null) }, iconEl('chat', { size: 16 }), ' Repo in Claude öffnen');
+  const claude = claudeUrl(p) && [['Repo in Claude öffnen', openClaude], ['Repo in Claude Code öffnen', openClaudeCode]].map(([label, open]) =>
+    h('button', { type: 'button', onclick: () => open(p, null) }, iconEl('chat', { size: 16 }), ` ${label}`));
   if (!st.open) {
     return [h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { st.open = true; st.focus = true; ctx.rerender(); } }, '+ Link'), claude)];
   }
