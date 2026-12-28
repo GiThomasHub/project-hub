@@ -134,5 +134,16 @@ do $$ declare n int; begin
   get diagnostics n = row_count; if n <> 0 then raise exception 'B änderte A-Repo'; end if;
 end $$;
 
+-- Offene PRs als Todos: höchstens eines pro PR und Benutzer, Format geprüft, Facts nicht durch den Client änderbar
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into public.items (id, title, github_pr) values ('20000000-0000-0000-0000-0000000000f1', 'PR', 'a/repo#1');
+insert into public.items (id, title, github_pr) values ('20000000-0000-0000-0000-0000000000f2', 'PR doppelt', 'a/repo#1') on conflict (user_id, github_pr) do nothing;
+do $$ begin if (select count(*) from public.items where github_pr = 'a/repo#1') <> 1 then raise exception 'PR-Todo doppelt'; end if; end $$;
+select pg_temp.expect_fail($q$insert into public.items (id, title, github_pr) values (gen_random_uuid(), 'x', 'https://evil')$q$, 'github_pr Format');
+select pg_temp.expect_fail($q$update public.github_repos set ci_status = 'success' where full_name = 'a/repo'$q$, 'ci_status als Client');
+select pg_temp.expect_fail($q$update public.github_repos set facts = '{}' where full_name = 'a/repo'$q$, 'facts als Client');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+insert into public.items (id, title, github_pr) values ('20000000-0000-0000-0000-0000000000f3', 'PR von B', 'a/repo#1');
+
 rollback;
 select 'rls.sql OK' as result;

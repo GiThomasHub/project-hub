@@ -62,7 +62,25 @@ export function makeGh(token, f = fetch) {
       return all.map((r) => ({
         full_name: r.full_name, description: r.description ?? null, private: !!r.private,
         pushed_at: r.pushed_at ?? null, default_branch: r.default_branch ?? null,
+        language: r.language ?? null, archived: !!r.archived, has_issues: r.has_issues !== false,
+        issues_total: r.open_issues_count ?? 0, // GitHub zählt offene PRs hier mit
       }));
+    },
+    // Offene PRs; null, wenn das Repo nicht abfragbar ist (nicht mit «keine PRs» verwechseln)
+    async openPulls(full) {
+      assertRepo(full);
+      const { data } = await call('GET', `/repos/${full}/pulls?state=open&per_page=100`);
+      return Array.isArray(data) ? data.map((p) => ({ number: p.number, title: p.title, draft: !!p.draft, head: p.head?.ref })) : null;
+    },
+    async listFiles(full, branch) {
+      assertRepo(full);
+      const { data } = await call('GET', `/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+      return data ? { paths: (data.tree || []).filter((t) => t.type === 'blob').map((t) => t.path), truncated: !!data.truncated } : null;
+    },
+    async latestRuns(full, branch) {
+      assertRepo(full);
+      const { data } = await call('GET', `/repos/${full}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=20`);
+      return data?.workflow_runs || [];
     },
     async getRepo(full) {
       assertRepo(full);

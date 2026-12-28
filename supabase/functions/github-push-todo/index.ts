@@ -23,8 +23,9 @@ Deno.serve(async (req: Request) => {
     const token = await rpc(env, 'svc_read_secret', { p_user: user.id, p_name: 'github_token' });
     if (!token) throw new HttpError(412, 'Kein GitHub-Token hinterlegt (Einstellungen)');
 
+    // Ohne PR-Todos: die stehen schon auf GitHub, und jeder neue PR würde sonst wieder den todo.md-PR ändern
     const todos = await restUser(env, user,
-      `items?project_id=eq.${project.id}&kind=eq.todo&deleted_at=is.null&select=id,title,done,due_at,deleted_at&order=sort_key.asc&limit=500`);
+      `items?project_id=eq.${project.id}&kind=eq.todo&deleted_at=is.null&github_pr=is.null&select=id,title,done,due_at,deleted_at&order=sort_key.asc&limit=500`);
     const gh = makeGh(token);
     const repo = await gh.getRepo(project.github_repo);
     if (!repo) throw new HttpError(404, 'Repo nicht gefunden oder kein Zugriff');

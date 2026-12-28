@@ -17,6 +17,7 @@ import { renderProject } from './views/project.js';
 import { renderPlanner } from './views/planner.js';
 import { renderGithub } from './views/github.js';
 import { renderSettings } from './views/settings.js';
+import { backgroundGithubSync } from './repos.js';
 
 const root = document.getElementById('app');
 const api = createApi({ url: CONFIG.SUPABASE_URL, key: CONFIG.SUPABASE_PUBLISHABLE_KEY });
@@ -196,7 +197,7 @@ function startApp() {
   app.sub(() => requestRender());
   window.addEventListener('hashchange', route);
 
-  const doSync = () => sync.sync().catch(() => {});
+  const doSync = () => sync.sync().then(() => backgroundGithubSync(ctx)).catch(() => {});
   window.addEventListener('online', doSync);
   window.addEventListener('focus', doSync);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) doSync(); });
