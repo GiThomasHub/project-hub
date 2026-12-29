@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dueNow, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, pushRecent, hubProjects, todayList, noteFromText, syncProblem } from '../src/js/hub.js';
+import { dueNow, upcomingGoals, projectSummary, weekStrip, statusNotes, recentProjects, pushRecent, hubProjects, todayList, noteFromText, syncProblem, withoutPrs } from '../src/js/hub.js';
 
 const now = new Date(2026, 11, 21, 10, 0);
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).toISOString();
@@ -78,4 +78,10 @@ test('Schnelle Notiz: erste Zeile ist der Titel, nichts wird gedeutet, leer ergi
 test('Sync-Hinweis: nicht während eines Durchgangs, nur bei Problemen', () => {
   for (const s of ['syncing', 'ok', 'idle', undefined]) assert.equal(syncProblem(s), false, String(s));
   for (const s of ['offline', 'server', 'rejected', 'error', 'auth']) assert.equal(syncProblem(s), true, s);
+});
+
+test('PR-Schalter: aus blendet auch erledigte PR-Todos aus, andere bleiben', () => {
+  const items = [{ id: 'a' }, { id: 'b', github_pr: 'o/r#1' }, { id: 'c', done: true, github_pr: 'o/r#2' }];
+  assert.deepEqual(withoutPrs(items, false).map((i) => i.id), ['a']);
+  assert.equal(withoutPrs(items).length, 3);
 });

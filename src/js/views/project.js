@@ -1,5 +1,6 @@
 import { h, mount, modal, field, toast, confirmDialog, colorClass, COLOR_COUNT, projectIcon, iconPicker, sortControl, tabList } from '../ui.js';
-import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog, favoriteButton } from '../components.js';
+import { itemRow, mdBox, attachmentsBlock, tagBar, byTag, copyTodosDialog, favoriteButton, prSwitch, prsShown } from '../components.js';
+import { withoutPrs } from '../hub.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { timelineCard } from './timeline.js';
@@ -30,7 +31,7 @@ export function renderProject(root, ctx, id) {
   const inGroup = (i) => gf.group === 'all' || (gf.group === 'none' ? !i.group_id : i.group_id === gf.group);
   const allTodos = app.itemsOf(id, 'todo').filter(inGroup);
   const allNotes = app.itemsOf(id, 'note').filter(inGroup);
-  const todos = byTag(allTodos, tf.tag);
+  const todos = byTag(withoutPrs(allTodos, prsShown()), tf.tag);
   // Sortierung je Art (Checkliste / Notizen), gilt für alle Projekte. Standard: Älteste zuerst.
   const sortOf = (kind) => {
     const keys = projectItemSortOptions(kind).map(([k]) => k);
@@ -54,7 +55,8 @@ export function renderProject(root, ctx, id) {
 
   // Rechts oberhalb der Liste: links Kopieren / E-Mail / todo.md, ganz rechts (Stift nur bei "Manuell") die Sortierung.
   const orderedTodos = [...open, ...done];
-  const todoActions = h('div', { class: 'row end' },
+  const todoActions = h('div', { class: 'row end pr-row' },
+    allTodos.some((t) => t.github_pr) && prSwitch(ctx), // nur wo es PR-Todos gibt
     h('button', { class: 'icon-btn', title: 'Todos kopieren', 'aria-label': 'Todos kopieren', onclick: () => copyTodosDialog(orderedTodos, p.name) }, iconEl('clipboard')),
     h('button', { class: 'icon-btn', title: 'Per E-Mail senden', 'aria-label': 'Per E-Mail senden', onclick: () => sendByEmail(p.name, projectMailText(p, orderedTodos), { toast }) }, iconEl('mail')),
     p.github_repo && h('button', { title: 'todo.md als Draft-PR auf GitHub schreiben', onclick: async (e) => {
