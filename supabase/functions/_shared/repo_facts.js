@@ -2,7 +2,10 @@
 const isEnvFile = (name) => /^\.env(\..+)?$/.test(name) && !/\.(example|sample|template|dist|defaults)$/.test(name);
 
 // Bei neuen Angaben erhöhen: github-sync liest dann auch unveränderte Repos neu ein.
-export const FACTS_VERSION = 2;
+export const FACTS_VERSION = 3;
+
+// Ordner, deren package.json nichts darüber sagt, ob das Repo selbst ein Node-Projekt ist (supabase/functions läuft mit Deno)
+const NOT_OWN = /(^|\/)(node_modules|vendor|examples?|fixtures|templates?|assets|tests?|testdata|docs|supabase\/functions)\//i;
 
 // engines.node aus package.json: zählt wie .nvmrc als festgehaltene Node-Version
 export function hasNodeEngine(text) {
@@ -14,6 +17,11 @@ export function factsFromTree(paths, truncated = false) {
   const root = new Set(paths.filter((p) => !p.includes('/')).map((p) => p.toLowerCase()));
   const has = (...names) => names.some((n) => root.has(n));
   const base = paths.map((p) => p.slice(p.lastIndexOf('/') + 1));
+  // Jedes Node-Projekt muss eine package.json im Hauptverzeichnis führen: Node auch an anderen Spuren erkennen, damit ihr Fehlen auffällt
+  const packageJson = has('package.json');
+  const packageJsonSub = !packageJson && paths.some((p) => p.toLowerCase().endsWith('/package.json') && !NOT_OWN.test(p));
+  const nodeLock = has('package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb');
+  const nodeVersion = has('.nvmrc', '.node-version');
   return {
     v: FACTS_VERSION,
     readme: has('readme.md', 'readme', 'readme.rst', 'readme.txt'),
@@ -29,9 +37,11 @@ export function factsFromTree(paths, truncated = false) {
     uv: has('uv.lock'),
     requirements: has('requirements.txt'),
     python_version: has('.python-version'),
-    node: has('package.json'),
-    node_lock: has('package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'),
-    node_version: has('.nvmrc', '.node-version'),
+    node: packageJson || packageJsonSub || nodeLock || nodeVersion,
+    package_json: packageJson,
+    package_json_sub: packageJsonSub,
+    node_lock: nodeLock,
+    node_version: nodeVersion,
     truncated: !!truncated,
   };
 }

@@ -73,7 +73,7 @@ test('Grundraster: Punkte je nach Stack', () => {
   assert.deepEqual([js.title, keys(js).slice(6)], ['Grundraster 6/8', ['setup_sh', 'env_example']]);
   assert.match(js.checks.find((c) => c.key === 'env_example').hint, /Kommentar/);
   const node = grid('TypeScript', ['package.json', 'pnpm-lock.yaml', 'setup.sh', '.env.example']);
-  assert.deepEqual([node.title, keys(node).slice(8)], ['Grundraster 10/11 · Node', ['node', 'node_lock', 'node_version']]);
+  assert.deepEqual([node.title, keys(node).slice(8)], ['Grundraster 10/11 · Node', ['package_json', 'node_lock', 'node_version']]);
   assert.equal(grid('JavaScript', ['package.json', '.nvmrc']).checks.find((c) => c.key === 'node_version').ok, true);
   const py = evalGrid({ language: null, facts: factsFromTree(['README.md', 'requirements.txt', '.env']) });
   assert.equal(py.total, 11);
@@ -86,8 +86,20 @@ test('Grundraster: Punkte je nach Stack', () => {
 test('Node-Version aus engines, alte Angaben ohne Node-Felder', () => {
   assert.equal(hasNodeEngine('{"engines":{"node":">=22"}}'), true);
   for (const t of ['{}', '{"engines":{"npm":"11"}}', 'kein json', undefined]) assert.equal(hasNodeEngine(t), false);
-  const { v, node, node_lock, node_version, ...old } = factsFromTree([...BASE, 'package.json']);
+  const { v, node, package_json, package_json_sub, node_lock, node_version, ...old } = factsFromTree([...BASE, 'package.json']);
   assert.equal(evalGrid({ language: 'JavaScript', facts: old }).total, 8);
+});
+
+test('Grundraster: Node ohne package.json im Hauptverzeichnis fällt auf', () => {
+  const check = (g) => g.checks.find((c) => c.key === 'package_json');
+  const sub = grid('TypeScript', ['frontend/package.json']);
+  assert.deepEqual([sub.title.endsWith('· Node'), check(sub).ok, check(sub).hint], [true, false, 'liegt nur in einem Unterordner']);
+  for (const trace of ['package-lock.json', '.nvmrc']) assert.deepEqual([check(grid('JavaScript', [trace])).ok, check(grid('JavaScript', [trace])).hint], [false, null]);
+  // Beispiele, Vorlagen, Abhängigkeiten und Deno-Funktionen machen noch kein Node-Projekt
+  for (const other of ['examples/app/package.json', 'assets/package.json', 'node_modules/x/package.json', 'supabase/functions/f/package.json']) assert.equal(check(grid('JavaScript', [other])), undefined, other);
+  // Zwischengespeicherte Angaben der Version 2 bleiben erfüllt
+  const { package_json, package_json_sub, ...v2 } = factsFromTree([...BASE, 'package.json']);
+  assert.equal(check(evalGrid({ language: 'JavaScript', facts: v2 })).ok, true);
 });
 
 test('Filter und PR-Adresse', () => {
