@@ -136,7 +136,7 @@ function repoInfo(ctx, p) {
   return h('details', { class: 'repo-grid repo-info', open: f.openProjects.has(p.id) || null, ontoggle: (e) => { if (e.target.open) f.openProjects.add(p.id); else f.openProjects.delete(p.id); } },
     h('summary', { class: 'muted small' }, 'GitHub-Angaben'),
     r ? h('div', { class: 'repo-info-body' }, h('div', { class: 'row' }, repoFlags(r), repoMeta(r)),
-        g && h('div', { class: 'muted small' }, `Grundraster ${g.ok}/${g.total}`), g && gridContent(ctx, r, p, g))
+        g && h('div', { class: 'muted small' }, g.title), g && gridContent(ctx, r, p, g))
       : h('p', { class: 'muted small' }, 'Noch keine Angaben zu diesem Repo. Unter «GitHub» auf «Aktualisieren» drücken.'));
 }
 

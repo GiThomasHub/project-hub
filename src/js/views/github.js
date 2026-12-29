@@ -75,7 +75,7 @@ export async function renderGithub(root, ctx, force = false) {
     const g = evalGrid(r);
     if (!g) return null;
     return h('details', { class: 'repo-grid', open: f.open.has(r.full_name) || null, ontoggle: (e) => { if (e.target.open) f.open.add(r.full_name); else f.open.delete(r.full_name); } },
-      h('summary', { class: 'muted small' }, `Grundraster ${g.ok}/${g.total}`), gridContent(ctx, r, p, g));
+      h('summary', { class: 'muted small' }, g.title), gridContent(ctx, r, p, g));
   };
 
   const row = (r) => {

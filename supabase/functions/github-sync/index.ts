@@ -2,7 +2,7 @@
 import { json, getUser, rpc, restUser, restService, readJson, errorResponse, HttpError, corsHeaders } from '../_shared/http.js';
 import { makeGh, explainGithubError } from '../_shared/github.js';
 import { parseChecks, shortId } from '../_shared/todo_md.js';
-import { factsFromTree, ciFromRuns, eachLimit } from '../_shared/repo_facts.js';
+import { factsFromTree, hasNodeEngine, FACTS_VERSION, ciFromRuns, eachLimit } from '../_shared/repo_facts.js';
 import { planPrTodos, todayFrom } from '../_shared/pr_todos.js';
 
 const env = Deno.env.toObject();
@@ -49,9 +49,13 @@ Deno.serve(async (req: Request) => {
       } catch { /* PRs nicht lesbar */ }
       if (!r.default_branch) return;
       try {
-        if (!r.facts || Date.parse(r.facts_pushed_at) !== Date.parse(r.pushed_at)) {
+        if (!r.facts || r.facts.v !== FACTS_VERSION || Date.parse(r.facts_pushed_at) !== Date.parse(r.pushed_at)) {
           const files = await gh.listFiles(r.full_name, r.default_branch);
-          if (files) { r.facts = factsFromTree(files.paths, files.truncated); r.facts_pushed_at = r.pushed_at; }
+          if (files) {
+            const facts = factsFromTree(files.paths, files.truncated);
+            if (facts.node && !facts.node_version) facts.node_version = hasNodeEngine((await gh.getFile(r.full_name, 'package.json', r.default_branch))?.text);
+            r.facts = facts; r.facts_pushed_at = r.pushed_at;
+          }
         }
       } catch { /* leeres Repo oder kein Leserecht */ }
       if (!r.facts?.ci) { r.ci_status = null; r.ci_url = null; return; }
