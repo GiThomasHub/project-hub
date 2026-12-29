@@ -15,7 +15,7 @@ const CHECKS = [
   ['pyproject', 'pyproject.toml', 'pyproject.toml anlegen', 'python'],
   ['uv', 'uv (uv.lock)', 'Auf uv umstellen (uv.lock)', 'python'],
   ['python_version', '.python-version', '.python-version anlegen', 'python'],
-  ['node', 'package.json', 'package.json anlegen', 'node'],
+  ['package_json', 'package.json', 'package.json im Hauptverzeichnis anlegen', 'node'],
   ['node_lock', 'Lockfile (package-lock.json o. Ä.)', 'Lockfile committen (z. B. package-lock.json)', 'node'],
   ['node_version', 'Node-Version (.nvmrc oder engines)', 'Node-Version festhalten (.nvmrc oder engines in package.json)', 'node'],
 ];
@@ -29,11 +29,13 @@ export const isCode = (r) => isPython(r) || isNode(r) || (!!r.language && !MARKU
 // Nur passende Punkte zählen. null = noch keine Angaben.
 export function evalGrid(r) {
   if (!r.facts || r.facts.truncated) return null;
-  const f = { ...r.facts, env_safe: !r.facts.env_committed };
+  // Angaben vor Version 3: «node» hiess «package.json im Hauptverzeichnis»
+  const f = { ...r.facts, package_json: r.facts.package_json ?? r.facts.node, env_safe: !r.facts.env_committed };
   const applies = { code: isCode(r), python: isPython(r), node: isNode(r) };
   const hint = (key) => {
     if (f[key]) return null;
     if (key === 'uv' && f.requirements) return 'vermutlich pip/venv (requirements.txt)';
+    if (key === 'package_json' && f.package_json_sub) return 'liegt nur in einem Unterordner';
     return key === 'env_example' ? 'ohne Variablen genügt ein Kommentar darin' : null;
   };
   const checks = CHECKS.filter(([, , , scope]) => !scope || applies[scope]).map(([key, label, todo]) => ({ key, label, todo, ok: !!f[key], hint: hint(key) }));

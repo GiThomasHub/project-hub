@@ -84,6 +84,6 @@ test('github-sync: ältere Angaben neu einlesen und engines.node aus package.jso
   try {
     const r = await handler(new Request('https://x.test', { method: 'POST', headers: { authorization: 'Bearer jwt' }, body: '{}' }));
     assert.equal(r.status, 200);
-    assert.deepEqual([rows[0].facts.v, rows[0].facts.node, rows[0].facts.node_version, rows[0].facts.node_lock], [2, true, true, false]);
+    assert.deepEqual([rows[0].facts.v, rows[0].facts.node, rows[0].facts.node_version, rows[0].facts.node_lock], [3, true, true, false]);
   } finally { globalThis.fetch = orig; delete globalThis.Deno; }
 });

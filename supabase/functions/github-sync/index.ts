@@ -53,7 +53,7 @@ Deno.serve(async (req: Request) => {
           const files = await gh.listFiles(r.full_name, r.default_branch);
           if (files) {
             const facts = factsFromTree(files.paths, files.truncated);
-            if (facts.node && !facts.node_version) facts.node_version = hasNodeEngine((await gh.getFile(r.full_name, 'package.json', r.default_branch))?.text);
+            if (facts.package_json && !facts.node_version) facts.node_version = hasNodeEngine((await gh.getFile(r.full_name, 'package.json', r.default_branch))?.text);
             r.facts = facts; r.facts_pushed_at = r.pushed_at;
           }
         }
