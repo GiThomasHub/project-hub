@@ -563,7 +563,7 @@ def main():
             info = page.locator('.repo-info')  # GitHub-Angaben: zu, erst nach Aufklappen sichtbar
             assert info.get_attribute('open') is None and not info.locator('a:has-text("2 offene PRs")').is_visible()
             info.locator('summary').click(); page.wait_for_timeout(200)
-            t = info.inner_text(); assert all(x in t for x in ('privat', '2 offene PRs (1 Draft)', 'CI rot', 'Python', 'Letzter Push', 'Grundraster', 'pip/venv')) and info.locator('.grid-miss').count() == 6, t
+            t = info.inner_text(); assert all(x in t for x in ('.env.example', '· Python', 'privat', '2 offene PRs (1 Draft)', 'CI rot', 'Python', 'Letzter Push', 'Grundraster', 'pip/venv')) and info.locator('.grid-miss').count() == 6, t
             page.screenshot(path='/tmp/ph-repoinfo.png')
             page.locator('.card-head button[aria-label="Bearbeiten"]').first.click(); page.wait_for_timeout(200); page.click('button:has-text("Abbrechen")'); page.wait_for_timeout(200)
             assert page.locator('.repo-info').get_attribute('open') is not None, 'bleibt beim Neuzeichnen offen'
@@ -571,7 +571,7 @@ def main():
             page.screenshot(path='/tmp/ph-prtodo.png')
             for k in [k for k, r in tables['items'].items() if str(r['title']).startswith('app: ')]: tables['items'][k] = {**tables['items'][k], 'deleted_at': '2099-01-01T00:00:00Z', 'updated_at': '2099-01-01T00:00:00Z', 'server_ts': ts()}
             # Hub: PR-Schalter blendet PR-Todos aus und merkt sich das
-            page.click('.brand'); page.wait_for_selector('.switch')
+            page.click('.brand'); page.wait_for_selector('[data-tile="today"] .switch')  # nicht der Schalter der Projektansicht
             today = page.locator('[data-tile="today"]')
             assert today.locator('.item:has-text("PR app#7")').count() == 1 and page.locator('.switch').is_checked()
             page.locator('.switch').click(); assert today.locator('.item:has-text("PR app#7")').count() == 0

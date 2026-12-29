@@ -1,12 +1,21 @@
 // Reine Logik (testbar): Was sagt der Dateibaum eines Repos über seinen Aufbau, und wie steht es um die CI?
 const isEnvFile = (name) => /^\.env(\..+)?$/.test(name) && !/\.(example|sample|template|dist|defaults)$/.test(name);
 
+// Bei neuen Angaben erhöhen: github-sync liest dann auch unveränderte Repos neu ein.
+export const FACTS_VERSION = 2;
+
+// engines.node aus package.json: zählt wie .nvmrc als festgehaltene Node-Version
+export function hasNodeEngine(text) {
+  try { return !!JSON.parse(text)?.engines?.node; } catch { return false; }
+}
+
 // paths: alle Dateipfade des Standardbranchs
 export function factsFromTree(paths, truncated = false) {
   const root = new Set(paths.filter((p) => !p.includes('/')).map((p) => p.toLowerCase()));
   const has = (...names) => names.some((n) => root.has(n));
   const base = paths.map((p) => p.slice(p.lastIndexOf('/') + 1));
   return {
+    v: FACTS_VERSION,
     readme: has('readme.md', 'readme', 'readme.rst', 'readme.txt'),
     claude_md: has('claude.md') || paths.includes('.claude/CLAUDE.md'),
     gitignore: has('.gitignore'),
@@ -20,6 +29,9 @@ export function factsFromTree(paths, truncated = false) {
     uv: has('uv.lock'),
     requirements: has('requirements.txt'),
     python_version: has('.python-version'),
+    node: has('package.json'),
+    node_lock: has('package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'),
+    node_version: has('.nvmrc', '.node-version'),
     truncated: !!truncated,
   };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { factsFromTree, ciFromRuns, eachLimit } from '../supabase/functions/_shared/repo_facts.js';
+import { factsFromTree, hasNodeEngine, ciFromRuns, eachLimit } from '../supabase/functions/_shared/repo_facts.js';
 import { planPrTodos, prTitle, todayFrom } from '../supabase/functions/_shared/pr_todos.js';
 import { HUB_BRANCH } from '../supabase/functions/_shared/github.js';
 import { evalGrid, repoMatches, prUrl } from '../src/js/repogrid.js';
@@ -62,15 +62,32 @@ test('Tagesbeginn vom Gerät, unplausible Werte werden ersetzt', () => {
   for (const bad of [undefined, 5, 'x', '2020-01-01T00:00:00Z', '2027-01-01T00:00:00Z']) assert.equal(todayFrom(bad, now), '2026-12-24T00:00:00.000Z');
 });
 
-test('Grundraster: Python-Prüfungen nur für Python, setup.sh sonst nicht verlangt', () => {
-  const facts = factsFromTree(['README.md', 'CLAUDE.md', '.gitignore', '.github/workflows/ci.yml', '.github/dependabot.yml', 'src/app.js']);
-  const js = evalGrid({ language: 'JavaScript', facts });
-  assert.deepEqual([js.ok, js.total, js.checks.some((c) => c.key === 'setup_sh')], [6, 6, false]);
+const BASE = ['README.md', 'CLAUDE.md', '.gitignore', '.github/workflows/ci.yml', '.github/dependabot.yml'];
+const grid = (language, extra = []) => evalGrid({ language, facts: factsFromTree([...BASE, ...extra]) });
+const keys = (g) => g.checks.map((c) => c.key);
+
+test('Grundraster: Punkte je nach Stack', () => {
+  const docs = grid(null); const site = grid('HTML');
+  assert.deepEqual([docs.title, site.title], ['Grundraster 6/6', 'Grundraster 6/6']);
+  const js = grid('JavaScript', ['src/app.js']);
+  assert.deepEqual([js.title, keys(js).slice(6)], ['Grundraster 6/8', ['setup_sh', 'env_example']]);
+  assert.match(js.checks.find((c) => c.key === 'env_example').hint, /Kommentar/);
+  const node = grid('TypeScript', ['package.json', 'pnpm-lock.yaml', 'setup.sh', '.env.example']);
+  assert.deepEqual([node.title, keys(node).slice(8)], ['Grundraster 10/11 · Node', ['node', 'node_lock', 'node_version']]);
+  assert.equal(grid('JavaScript', ['package.json', '.nvmrc']).checks.find((c) => c.key === 'node_version').ok, true);
   const py = evalGrid({ language: null, facts: factsFromTree(['README.md', 'requirements.txt', '.env']) });
   assert.equal(py.total, 11);
   assert.match(py.checks.find((c) => c.key === 'uv').hint, /pip/);
   assert.equal(py.checks.find((c) => c.key === 'env_safe').ok, false);
+  assert.equal(grid('Python', ['package.json']).title, 'Grundraster 7/14 · Python + Node');
   assert.equal(evalGrid({ facts: null }), null);
+});
+
+test('Node-Version aus engines, alte Angaben ohne Node-Felder', () => {
+  assert.equal(hasNodeEngine('{"engines":{"node":">=22"}}'), true);
+  for (const t of ['{}', '{"engines":{"npm":"11"}}', 'kein json', undefined]) assert.equal(hasNodeEngine(t), false);
+  const { v, node, node_lock, node_version, ...old } = factsFromTree([...BASE, 'package.json']);
+  assert.equal(evalGrid({ language: 'JavaScript', facts: old }).total, 8);
 });
 
 test('Filter und PR-Adresse', () => {

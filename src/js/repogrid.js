@@ -2,7 +2,7 @@
 const DAY = 86400000;
 export const INACTIVE_DAYS = 90;
 
-// [Schlüssel, Anzeige, Aufgabe falls offen, nur Python]
+// [Schlüssel, Anzeige, Aufgabe falls offen, gilt für: ohne = alle Repos, 'code', 'python' oder 'node']
 const CHECKS = [
   ['readme', 'README.md', 'README.md anlegen'],
   ['claude_md', 'CLAUDE.md', 'CLAUDE.md anlegen'],
@@ -10,22 +10,36 @@ const CHECKS = [
   ['ci', 'CI-Workflow', 'CI-Workflow einrichten'],
   ['dependabot', 'Dependabot', 'Dependabot einrichten'],
   ['env_safe', 'Keine .env eingecheckt', '.env aus dem Repo entfernen und betroffene Schlüssel ersetzen'],
-  ['setup_sh', 'setup.sh', 'setup.sh anlegen', true],
-  ['pyproject', 'pyproject.toml', 'pyproject.toml anlegen', true],
-  ['uv', 'uv (uv.lock)', 'Auf uv umstellen (uv.lock)', true],
-  ['python_version', '.python-version', '.python-version anlegen', true],
-  ['env_example', '.env.example', '.env.example anlegen', true],
+  ['setup_sh', 'setup.sh', 'setup.sh anlegen', 'code'],
+  ['env_example', '.env.example', '.env.example anlegen', 'code'],
+  ['pyproject', 'pyproject.toml', 'pyproject.toml anlegen', 'python'],
+  ['uv', 'uv (uv.lock)', 'Auf uv umstellen (uv.lock)', 'python'],
+  ['python_version', '.python-version', '.python-version anlegen', 'python'],
+  ['node', 'package.json', 'package.json anlegen', 'node'],
+  ['node_lock', 'Lockfile (package-lock.json o. Ä.)', 'Lockfile committen (z. B. package-lock.json)', 'node'],
+  ['node_version', 'Node-Version (.nvmrc oder engines)', 'Node-Version festhalten (.nvmrc oder engines in package.json)', 'node'],
 ];
 
 export const isPython = (r) => r.language === 'Python' || !!r.facts?.python;
+export const isNode = (r) => !!r.facts?.node;
+// Reine Auszeichnung oder Doku ist kein Code: dort gibt es nichts einzurichten
+const MARKUP = ['HTML', 'CSS', 'SCSS', 'TeX'];
+export const isCode = (r) => isPython(r) || isNode(r) || (!!r.language && !MARKUP.includes(r.language));
 
-// Nur passende Punkte zählen: Python-Prüfungen gelten nur für Python-Repos. null = noch keine Angaben.
+// Nur passende Punkte zählen. null = noch keine Angaben.
 export function evalGrid(r) {
   if (!r.facts || r.facts.truncated) return null;
   const f = { ...r.facts, env_safe: !r.facts.env_committed };
-  const checks = CHECKS.filter(([, , , py]) => !py || isPython(r)).map(([key, label, todo]) => ({ key, label, todo, ok: !!f[key],
-    hint: key === 'uv' && !f.uv && f.requirements ? 'vermutlich pip/venv (requirements.txt)' : null }));
-  return { checks, ok: checks.filter((c) => c.ok).length, total: checks.length };
+  const applies = { code: isCode(r), python: isPython(r), node: isNode(r) };
+  const hint = (key) => {
+    if (f[key]) return null;
+    if (key === 'uv' && f.requirements) return 'vermutlich pip/venv (requirements.txt)';
+    return key === 'env_example' ? 'ohne Variablen genügt ein Kommentar darin' : null;
+  };
+  const checks = CHECKS.filter(([, , , scope]) => !scope || applies[scope]).map(([key, label, todo]) => ({ key, label, todo, ok: !!f[key], hint: hint(key) }));
+  const ok = checks.filter((c) => c.ok).length;
+  const stack = [applies.python && 'Python', applies.node && 'Node'].filter(Boolean).join(' + ');
+  return { checks, ok, total: checks.length, title: `Grundraster ${ok}/${checks.length}${stack ? ` · ${stack}` : ''}` };
 }
 
 export const REPO_FILTERS = [['all', 'Alle'], ['attention', 'Braucht Aufmerksamkeit'], ['noproject', 'Ohne Projekt'], ['inactive', 'Lange inaktiv']];
