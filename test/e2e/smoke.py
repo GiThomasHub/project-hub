@@ -1,6 +1,7 @@
 """Smoke-Test im echten Browser (Playwright/Chromium) gegen eine gemockte Supabase-API.
 Aufruf: python3 test/e2e/smoke.py   (startet selbst einen statischen Server auf Port 8765)
 Prüft: Login-Seite, Erfassen per Quick-Add, Projekt, Notiz, Drag-and-drop, Planer, XSS-Maskierung, CSP-Verstösse."""
+import urllib.parse
 import json, subprocess, sys, time, base64, re, os, datetime
 from playwright.sync_api import sync_playwright
 
@@ -35,6 +36,11 @@ def handle(route, request):
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(rows))
         if request.method in ('POST', 'PATCH'):
             body = json.loads(request.post_data or '[]')
+            repo = re.search(r'github_repos\?full_name=eq\.([^&]+)', url)
+            if repo and request.method == 'PATCH':
+                for row in tables[t].values():
+                    if row['full_name'] == urllib.parse.unquote(repo.group(1)): row.update(body)
+                return route.fulfill(status=204, body='')
             for r in (body if isinstance(body, list) else [body]):
                 key = r.get('id') or r.get('user_id')
                 old = tables.setdefault(t, {}).get(key, {})
@@ -553,6 +559,17 @@ def main():
             page.click('.chip:has-text("Braucht Aufmerksamkeit (1)")'); assert page.locator('main .list > .item').count() == 1
             page.click('.chip:has-text("Lange inaktiv (1)")'); assert 'o/alt' in page.locator('main .list').inner_text()
             page.click('.chip:has-text("Alle (2)")'); page.click('.repo-grid summary')
+            assert page.locator('.repo-grid .grid-head').all_inner_texts() == ['Allgemein', 'Code', 'Python']
+            # Sortieren: Standard offene PRs, alphabetisch, von Hand (gespeichert in github_repos.sort_key)
+            names = lambda: [x.inner_text() for x in page.locator('.repo-item > .grow > a').all()]
+            sort = page.locator('main .sortctl select')
+            assert sort.input_value() == 'prs' and names() == ['o/app', 'o/alt'], names()
+            sort.select_option('alpha'); assert names() == ['o/alt', 'o/app'], names()
+            sort.select_option('manual'); page.click('button[aria-label="Reihenfolge ändern"]')
+            h_, target = page.locator('.repo-item').nth(1).locator('.handle').bounding_box(), page.locator('.repo-item').nth(0).bounding_box()
+            page.mouse.move(h_['x'] + 4, h_['y'] + 4); page.mouse.down(); page.mouse.move(target['x'] + 40, target['y'] + 5, steps=6); page.mouse.up(); page.wait_for_timeout(500)
+            assert names() == ['o/alt', 'o/app'] and all(r.get('sort_key') for r in tables['github_repos'].values()), (names(), tables['github_repos'])
+            page.click('button[aria-label="Sortieren beenden"]'); sort.select_option('prs')
             assert 'pip/venv' in page.locator('.repo-grid').inner_text() and page.locator('.grid-miss').count() == 6, page.locator('.repo-grid').inner_text()
             page.screenshot(path='/tmp/ph-github.png')
             page.click('.repo-grid button'); page.wait_for_timeout(600)
@@ -693,6 +710,7 @@ def main():
             for it in m.locator('.repo-item').all():
                 g = it.locator(':scope > .grow').bounding_box(); a = it.locator('.repo-actions').bounding_box()
                 assert a['y'] >= g['y'] + g['height'] - 1 and abs(a['x'] - g['x']) < 2, (g, a)
+                e = it.locator('.repo-actions .icon-btn').bounding_box(); assert e['x'] + e['width'] <= vp['width'], ('Ausblenden nicht sichtbar', e)
             assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
             m.screenshot(path='/tmp/ph-gh-mobile.png')
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')

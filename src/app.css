@@ -211,6 +211,8 @@ textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88re
 a.badge:hover { border-color: var(--accent); }
 .repo-grid { margin-top: 6px; } .repo-grid ul { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 2px 14px; font-size: .88rem; }
 .grid-ok { color: var(--ok); } .grid-miss { color: var(--text); }
+.grid-groups { margin: 6px 0 8px; } .grid-head { margin-top: 6px; font-size: .8rem; font-weight: 600; color: var(--muted); } .repo-grid .grid-groups ul { margin: 2px 0 0; }
+.repo-info-body .grid-groups { align-self: stretch; }
 .repo-info { margin: 0 0 0 28px; }
 .repo-info summary { cursor: pointer; padding: 4px 0; }
 .repo-info-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -351,3 +353,5 @@ a.btn-project:hover { background: color-mix(in srgb, var(--accent) 24%, transpar
   .repo-item > .grow { flex: none; }
   .repo-actions { justify-content: space-between; }
 }
+/* Lange Projektnamen umbrechen, sonst schiebt der Link «Ausblenden» aus dem Bild */
+.repo-actions a.btn-project { min-width: 0; overflow-wrap: anywhere; }

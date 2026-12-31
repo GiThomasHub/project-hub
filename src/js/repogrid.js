@@ -20,6 +20,9 @@ const CHECKS = [
   ['node_version', 'Node-Version (.nvmrc oder engines)', 'Node-Version festhalten (.nvmrc oder engines in package.json)', 'node'],
 ];
 
+// Gruppen in Anzeigereihenfolge; 'all' = Punkte ohne Einschränkung
+export const GRID_GROUPS = [['all', 'Allgemein'], ['code', 'Code'], ['python', 'Python'], ['node', 'Node']];
+
 export const isPython = (r) => r.language === 'Python' || !!r.facts?.python;
 export const isNode = (r) => !!r.facts?.node;
 // Reine Auszeichnung oder Doku ist kein Code: dort gibt es nichts einzurichten
@@ -38,7 +41,7 @@ export function evalGrid(r) {
     if (key === 'package_json' && f.package_json_sub) return 'liegt nur in einem Unterordner';
     return key === 'env_example' ? 'ohne Variablen genügt ein Kommentar darin' : null;
   };
-  const checks = CHECKS.filter(([, , , scope]) => !scope || applies[scope]).map(([key, label, todo]) => ({ key, label, todo, ok: !!f[key], hint: hint(key) }));
+  const checks = CHECKS.filter(([, , , scope]) => !scope || applies[scope]).map(([key, label, todo, scope]) => ({ key, label, todo, group: scope || 'all', ok: !!f[key], hint: hint(key) }));
   const ok = checks.filter((c) => c.ok).length;
   const stack = [applies.python && 'Python', applies.node && 'Node'].filter(Boolean).join(' + ');
   return { checks, ok, total: checks.length, title: `Grundraster ${ok}/${checks.length}${stack ? ` · ${stack}` : ''}` };
