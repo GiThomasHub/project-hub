@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortItems, sortProjects, byDue, itemSortOptions, projectItemSortOptions, SORT_ALIASES, ITEM_SORT_KEYS, PROJECT_SORT_KEYS } from '../src/js/sorting.js';
+import { sortItems, sortProjects, byDue, itemSortOptions, projectItemSortOptions, SORT_ALIASES, ITEM_SORT_KEYS, PROJECT_SORT_KEYS, sortRepos, moveRepo, REPO_SORT_KEYS } from '../src/js/sorting.js';
 import { formatDate, getPref, dueHasTime, formatDue } from '../src/js/util.js';
 
 const projects = [
@@ -122,4 +122,30 @@ test('Uhrzeit 00:00 gilt als keine Uhrzeit', () => {
   assert.equal(dueHasTime({ due_at: mid, due_has_time: true }), false);
   assert.equal(dueHasTime({ due_at: new Date(2026, 11, 21, 9, 30).toISOString(), due_has_time: true }), true);
   assert.ok(!formatDue(mid, true, new Date(2026, 11, 21)).includes('00:00'));
+});
+
+test('GitHub-Repos: offene PRs (Standard), Name, letzter Push, manuell', () => {
+  const r = (name, open_prs, day, sort_key = null) => ({ full_name: `o/${name}`, open_prs, pushed_at: `2026-12-${day}T00:00:00Z`, sort_key });
+  const list = [r('b', 0, '20'), r('c', 2, '01'), r('a', 0, '10')];
+  const names = (l) => l.map((x) => x.full_name.slice(2)).join('');
+  assert.deepEqual(REPO_SORT_KEYS, ['prs', 'alpha', 'pushed', 'manual']);
+  assert.equal(names(sortRepos(list, 'prs')), 'cba'); // ohne PRs: zuletzt gepusht zuerst
+  assert.equal(names(sortRepos(list, 'alpha')), 'abc');
+  assert.equal(names(sortRepos(list, 'pushed')), 'bac');
+  assert.equal(names(sortRepos([r('x', 0, '30'), r('y', 0, '01', 'm')], 'manual')), 'yx'); // neue Repos am Ende
+});
+
+test('GitHub-Repos ziehen: erst alle nummerieren, danach nur das gezogene speichern', () => {
+  const repos = Array.from({ length: 300 }, (_, i) => ({ full_name: `o/r${i}`, pushed_at: '', sort_key: null }));
+  const apply = (changes) => { for (const c of changes) repos.find((x) => x.full_name === c.full_name).sort_key = c.sort_key; };
+  const order = () => sortRepos(repos, 'manual').map((x) => x.full_name);
+  const before = order();
+  const first = moveRepo(sortRepos(repos, 'manual'), before[5], null, before[0]);
+  assert.equal(first.length, 300); apply(first);
+  assert.ok(first.every((c) => c.sort_key.length <= 8), 'Schlüssel bleiben kurz');
+  assert.deepEqual(order().slice(0, 2), [before[5], before[0]]);
+  const second = moveRepo(sortRepos(repos, 'manual'), before[0], before[299], null);
+  assert.equal(second.length, 1); apply(second);
+  assert.equal(order().at(-1), before[0]);
+  assert.deepEqual(moveRepo(sortRepos(repos, 'manual'), 'o/r1', null, null), []);
 });

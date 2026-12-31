@@ -1,8 +1,10 @@
-import { h, mount, toast } from '../ui.js';
+import { h, mount, toast, sortControl } from '../ui.js';
 import { iconEl } from '../icons.js';
 import { repoCache, loadRepos, runGithubSync } from '../repos.js';
-import { evalGrid, repoMatches, REPO_FILTERS } from '../repogrid.js';
-import { formatDate } from '../util.js';
+import { evalGrid, repoMatches, REPO_FILTERS, GRID_GROUPS } from '../repogrid.js';
+import { sortRepos, moveRepo, REPO_SORTS, REPO_SORT_KEYS } from '../sorting.js';
+import { enableDnd } from '../dnd.js';
+import { formatDate, getPref, setPref } from '../util.js';
 
 const ext = (href, cls, ...kids) => h('a', { href, class: cls, target: '_blank', rel: 'noopener noreferrer' }, ...kids);
 const CI = { success: ['CI ok', 'badge ok'], failure: ['CI rot', 'badge overdue'], running: ['CI läuft', 'badge today'] };
@@ -34,7 +36,9 @@ async function addTodos({ app }, r, p, checks) {
 // Punkte des Grundrasters (g aus evalGrid) samt Knopf für die offenen
 export function gridContent(ctx, r, p, g) {
   const missing = g.checks.filter((c) => !c.ok);
-  return [h('ul', null, g.checks.map((c) => h('li', { class: c.ok ? 'grid-ok' : 'grid-miss' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '○'), ' ', c.label, h('span', { class: 'sr-only' }, c.ok ? ' vorhanden' : ' fehlt'), c.hint && h('span', { class: 'muted' }, ` – ${c.hint}`)))),
+  const point = (c) => h('li', { class: c.ok ? 'grid-ok' : 'grid-miss' }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '○'), ' ', c.label, h('span', { class: 'sr-only' }, c.ok ? ' vorhanden' : ' fehlt'), c.hint && h('span', { class: 'muted' }, ` – ${c.hint}`));
+  const groups = GRID_GROUPS.map(([key, title]) => [title, g.checks.filter((c) => c.group === key)]).filter(([, list]) => list.length);
+  return [h('div', { class: 'grid-groups' }, groups.map(([title, list]) => h('div', null, h('div', { class: 'grid-head' }, title), h('ul', { 'aria-label': title }, list.map(point))))),
     missing.length > 0 && (p
       ? h('button', { type: 'button', onclick: () => addTodos(ctx, r, p, missing) }, `${missing.length} ${missing.length === 1 ? 'offenen Punkt als Todo' : 'offene Punkte als Todos'} anlegen`)
       : h('p', { class: 'muted small' }, 'Mit einem Projekt verknüpft lassen sich offene Punkte als Todos anlegen.'))];
@@ -52,7 +56,9 @@ export async function renderGithub(root, ctx, force = false) {
   const { repos, hasToken } = f;
   const linked = new Map(app.S.projects.filter((p) => p.github_repo).map((p) => [p.github_repo, p]));
   const hiddenCount = repos.filter((r) => r.hidden).length;
-  const shown = repos.filter((r) => f.showHidden || !r.hidden);
+  f.sort ||= getPref('sort:github', REPO_SORT_KEYS, 'prs');
+  if (f.sort !== 'manual') f.sortMode = false;
+  const shown = sortRepos(repos, f.sort).filter((r) => f.showHidden || !r.hidden);
   const visible = shown.filter((r) => repoMatches(r, f.filter, linked));
   const privateCount = repos.filter((r) => r.private).length;
 
@@ -80,7 +86,8 @@ export async function renderGithub(root, ctx, force = false) {
 
   const row = (r) => {
     const p = linked.get(r.full_name);
-    return h('li', { class: `item repo-item${r.hidden ? ' repo-hidden' : ''}` }, h('div', { class: 'grow' },
+    return h('li', { class: `item repo-item${r.hidden ? ' repo-hidden' : ''}`, dataset: { id: r.full_name } }, h('div', { class: 'grow' },
+      f.sortMode && h('span', { class: 'handle', title: 'Ziehen zum Sortieren' }, '⠿'),
       ext(`https://github.com/${r.full_name}`, null, r.full_name), ' ', repoFlags(r),
       r.description && h('div', { class: 'muted small' }, r.description),
       repoMeta(r),
@@ -89,13 +96,31 @@ export async function renderGithub(root, ctx, force = false) {
       h('button', { class: 'icon-btn', title: r.hidden ? 'Wieder einblenden' : 'Ausblenden', 'aria-label': r.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: () => setHidden(r, !r.hidden) }, iconEl('eye'))));
   };
 
+  const reorder = async ({ id, before, after }) => {
+    const byName = new Map(repos.map((r) => [r.full_name, r]));
+    try {
+      await Promise.all(moveRepo(sortRepos(repos, 'manual'), id, before, after).map(async ({ full_name, sort_key }) => {
+        await api.patch(`github_repos?full_name=eq.${encodeURIComponent(full_name)}`, { sort_key });
+        byName.get(full_name).sort_key = sort_key;
+      }));
+    } catch (err) { toast(err.message, 'error'); }
+    await renderGithub(root, ctx);
+  };
+
+  const card = h('div', { class: 'card dropzone', dataset: { zone: 'repos' } }, visible.length ? h('ul', { class: 'list' }, visible.map(row))
+    : h('p', { class: 'empty' }, !repos.length ? 'Noch keine Repos geladen. «Aktualisieren» drücken.' : shown.length ? 'Kein Repo passt zu diesem Filter.' : 'Alle Repos sind ausgeblendet.'));
+
   mount(root, h('div', { class: 'row between' }, h('h1', null, 'GitHub'), hasToken ? refresh : h('a', { href: '#/settings' }, 'Token hinterlegen →')),
     !hasToken && h('p', { class: 'muted' }, 'Hinterlege in den Einstellungen einen fine-grained Token (Contents: Read and write, Pull requests: Read and write, Actions: Read, Metadata: Read) für die gewünschten Repos.'),
     hasToken && repos.length > 0 && privateCount === 0 && h('p', { class: 'badge today' }, 'Es werden nur öffentliche Repos angezeigt. Erstelle den Token mit «All repositories» oder wähle die privaten Repos aus (Einstellungen).'),
     f.ciDenied && h('p', { class: 'muted small' }, 'CI-Status fehlt: Der Token braucht zusätzlich «Actions: Read».'),
     repos.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': 'Repos filtern' }, REPO_FILTERS.map(([k, label]) =>
       h('button', { type: 'button', class: `chip${f.filter === k ? ' active' : ''}`, 'aria-pressed': String(f.filter === k), onclick: () => { f.filter = k; renderGithub(root, ctx); } }, `${label} (${shown.filter((r) => repoMatches(r, k, linked)).length})`))),
-    hiddenCount > 0 && h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { f.showHidden = !f.showHidden; renderGithub(root, ctx); } }, `${f.showHidden ? '▾' : '▸'} Ausgeblendete anzeigen (${hiddenCount})`)),
-    h('div', { class: 'card' }, visible.length ? h('ul', { class: 'list' }, visible.map(row))
-      : h('p', { class: 'empty' }, !repos.length ? 'Noch keine Repos geladen. «Aktualisieren» drücken.' : shown.length ? 'Kein Repo passt zu diesem Filter.' : 'Alle Repos sind ausgeblendet.')));
+    // Sortierung rechts über der Liste; der Stift (Reihenfolge ziehen) erscheint nur bei «Manuell», wie bei den Projekten
+    repos.length > 0 && h('div', { class: 'sortbar' },
+      f.sort === 'manual' && h('button', { class: `icon-btn${f.sortMode ? ' active' : ''}`, title: f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', 'aria-label': f.sortMode ? 'Sortieren beenden' : 'Reihenfolge ändern', onclick: () => { f.sortMode = !f.sortMode; renderGithub(root, ctx); } }, iconEl('pencil')),
+      sortControl({ label: 'Sortieren nach', options: REPO_SORTS, value: f.sort, onChange: (v) => { f.sort = v; setPref('sort:github', v); renderGithub(root, ctx); } })),
+    card,
+    hiddenCount > 0 && h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { f.showHidden = !f.showHidden; renderGithub(root, ctx); } }, `${f.showHidden ? '▾' : '▸'} Ausgeblendete anzeigen (${hiddenCount})`)));
+  if (f.sortMode) enableDnd(card, { zoneSelector: '.dropzone', onDrop: reorder });
 }

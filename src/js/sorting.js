@@ -1,6 +1,7 @@
 // Reine Sortierlogik für Übersicht und Projekte (testbar, ohne DOM).
 import { sortByKey, dueHasTime, dayKey } from './util.js';
 import { PROJECT_ICONS, projectIconKey } from './icons.js';
+import { keyBetween } from './fracindex.js';
 
 const collator = new Intl.Collator('de-CH', { sensitivity: 'base', numeric: true });
 export const byText = (a, b) => collator.compare(a || '', b || '');
@@ -81,3 +82,42 @@ export function sortProjects(list, mode, openCount) {
 // Favoriten (Stern) von den übrigen Projekten trennen; die Reihenfolge innerhalb der Teile bleibt erhalten.
 export const splitFavorites = (list) => [list.filter((p) => p.is_favorite), list.filter((p) => !p.is_favorite)];
 export const favoritesFirst = (list) => splitFavorites(list).flat();
+
+// GitHub-Repos: 'prs' = meiste offene PRs zuoberst (Standard), 'alpha' = nach Repo-Name, 'pushed' = zuletzt gepusht,
+// 'manual' = sort_key (Repos ohne Schlüssel, also neue, stehen am Ende).
+export const REPO_SORTS = [['prs', 'Offene PRs'], ['alpha', 'Alphabetisch'], ['pushed', 'Letzter Push'], ['manual', 'Manuell']];
+export const REPO_SORT_KEYS = REPO_SORTS.map(([k]) => k);
+const repoName = (r) => r.full_name.slice(r.full_name.indexOf('/') + 1);
+const byRepoName = (a, b) => byText(repoName(a), repoName(b)) || byText(a.full_name, b.full_name);
+const byPush = (a, b) => ((a.pushed_at || '') < (b.pushed_at || '') ? 1 : (a.pushed_at || '') > (b.pushed_at || '') ? -1 : byRepoName(a, b));
+
+export function sortRepos(list, mode) {
+  const out = [...list];
+  if (mode === 'alpha') return out.sort(byRepoName);
+  if (mode === 'pushed') return out.sort(byPush);
+  if (mode === 'manual') return out.sort((a, b) => (a.sort_key && b.sort_key ? (a.sort_key < b.sort_key ? -1 : a.sort_key > b.sort_key ? 1 : byPush(a, b)) : a.sort_key ? -1 : b.sort_key ? 1 : byPush(a, b)));
+  return out.sort((a, b) => (b.open_prs || 0) - (a.open_prs || 0) || byPush(a, b));
+}
+
+// n aufsteigende, kurze Schlüssel zwischen lo und hi (halbieren statt hintereinander anhängen)
+function spread(lo, hi, n) {
+  if (!n) return [];
+  const half = n >> 1; const mid = keyBetween(lo, hi);
+  return [...spread(lo, mid, half), mid, ...spread(mid, hi, n - half - 1)];
+}
+
+// Repo «id» zwischen die Nachbarn ziehen. ordered = alle Repos in manueller Reihenfolge. Gibt die zu speichernden Schlüssel zurück:
+// nur den gezogenen, wenn alle anderen schon sauber nummeriert sind, sonst alle neu.
+export function moveRepo(ordered, id, before, after) {
+  const item = ordered.find((r) => r.full_name === id);
+  const rest = ordered.filter((r) => r !== item);
+  const anchor = rest.findIndex((r) => r.full_name === (after ?? before));
+  if (!item || anchor < 0) return [];
+  const at = after ? anchor : anchor + 1;
+  if (rest.every((r, i) => r.sort_key && (!i || rest[i - 1].sort_key < r.sort_key))) {
+    return [{ full_name: id, sort_key: keyBetween(rest[at - 1]?.sort_key ?? null, rest[at]?.sort_key ?? null) }];
+  }
+  const next = [...rest.slice(0, at), item, ...rest.slice(at)];
+  const keys = spread(null, null, next.length);
+  return next.map((r, i) => ({ full_name: r.full_name, sort_key: keys[i] }));
+}

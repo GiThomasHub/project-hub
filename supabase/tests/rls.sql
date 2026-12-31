@@ -151,6 +151,9 @@ insert into public.github_repos (user_id, full_name, description) values ('00000
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 update public.github_repos set hidden = true where full_name = 'a/repo';
 do $$ begin if not (select hidden from public.github_repos where full_name = 'a/repo') then raise exception 'hidden nicht gesetzt'; end if; end $$;
+update public.github_repos set sort_key = 'a1' where full_name = 'a/repo';
+do $$ begin if (select sort_key from public.github_repos where full_name = 'a/repo') is distinct from 'a1' then raise exception 'sort_key nicht gesetzt'; end if; end $$;
+select pg_temp.expect_fail($q$update public.github_repos set sort_key = repeat('a', 65) where full_name = 'a/repo'$q$, 'sort_key zu lang');
 select pg_temp.expect_fail($q$update public.github_repos set description = 'gefälscht' where full_name = 'a/repo'$q$, 'andere Spalte ändern');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 do $$ declare n int; begin
