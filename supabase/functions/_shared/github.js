@@ -70,7 +70,7 @@ export function makeGh(token, f = fetch) {
     async openPulls(full) {
       assertRepo(full);
       const { data } = await call('GET', `/repos/${full}/pulls?state=open&per_page=100`);
-      return Array.isArray(data) ? data.map((p) => ({ number: p.number, title: p.title, draft: !!p.draft, head: p.head?.ref })) : null;
+      return Array.isArray(data) ? data.map((p) => ({ number: p.number, title: p.title, draft: !!p.draft, head: p.head?.ref, created_at: p.created_at ?? null })) : null;
     },
     async listFiles(full, branch) {
       assertRepo(full);
@@ -79,8 +79,25 @@ export function makeGh(token, f = fetch) {
     },
     async latestRuns(full, branch) {
       assertRepo(full);
-      const { data } = await call('GET', `/repos/${full}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=20`);
+      const { data } = await call('GET', `/repos/${full}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=50`);
       return data?.workflow_runs || [];
+    },
+    async listWorkflows(full) {
+      assertRepo(full);
+      return (await call('GET', `/repos/${full}/actions/workflows?per_page=100`)).data?.workflows || [];
+    },
+    async listBranches(full) {
+      assertRepo(full);
+      return (await call('GET', `/repos/${full}/branches?per_page=100`)).data;
+    },
+    async branchRules(full, branch) {
+      assertRepo(full);
+      return (await call('GET', `/repos/${full}/rules/branches/${encodeURIComponent(branch)}`)).data;
+    },
+    // kind: 'dependabot', 'secret-scanning' oder 'code-scanning'
+    async alerts(full, kind) {
+      assertRepo(full);
+      return (await call('GET', `/repos/${full}/${kind}/alerts?state=open&per_page=100`)).data;
     },
     async getRepo(full) {
       assertRepo(full);

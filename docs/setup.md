@@ -37,7 +37,7 @@ Hinweis: Pages aus einem **privaten** Repo braucht mindestens GitHub Pro. Die ve
 
 ## 6. In der App (Einstellungen)
 - **Claude-API-Key** (console.anthropic.com) speichern. Er wird im Vault verschlüsselt und nie zurückgegeben. Monatsbudget setzen.
-- **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Actions R (für den CI-Status), Metadata R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
+- **GitHub-Token** (fine-grained): Resource owner = dein Konto, Repository access = «All repositories» oder die gewünschten Repos auswählen (nur dann erscheinen **private** Repos). Berechtigungen: Contents R/W, Pull requests R/W, Actions R (für CI- und Deploy-Status), Dependabot alerts R, Metadata R; für öffentliche Repos zusätzlich Secret scanning alerts R und Code scanning alerts R. Bei Fehlern zeigt die App die Antwort von GitHub an. `todo.md` landet auf dem Branch `project-hub/todo` mit Draft-PR und nie auf `main`.
 
 ## 7. Hub-Connector für Claude (optional)
 Damit Claude in jedem Chat Projekte und Todos lesen und neue anlegen kann:

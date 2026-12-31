@@ -2,10 +2,45 @@
 const isEnvFile = (name) => /^\.env(\..+)?$/.test(name) && !/\.(example|sample|template|dist|defaults)$/.test(name);
 
 // Bei neuen Angaben erhöhen: github-sync liest dann auch unveränderte Repos neu ein.
-export const FACTS_VERSION = 3;
+export const FACTS_VERSION = 4;
 
 // Ordner, deren package.json nichts darüber sagt, ob das Repo selbst ein Node-Projekt ist (supabase/functions läuft mit Deno)
 const NOT_OWN = /(^|\/)(node_modules|vendor|examples?|fixtures|templates?|assets|tests?|testdata|docs|supabase\/functions)\//i;
+
+// Fremder oder erzeugter Code zählt nicht
+const NOT_CODE = /(^|\/)(node_modules|vendor|dist|build)\//i;
+
+// Läuft der Workflow bei Pull Requests? Nur dann ist er eine CI (ein reines Deploy zählt nicht).
+export function isPrWorkflow(text) {
+  const yml = String(text || '').replace(/(^|\s)#.*$/gm, '$1');
+  return /^\s+(pull_request|pull_request_target|merge_group)\s*:/m.test(yml) || /^\s+-\s*pull_request\b/m.test(yml) || /^["']?on["']?\s*:\s*(\[[^\]]*\bpull_request\b|pull_request\b)/m.test(yml);
+}
+
+// Paketarten, die das Repo hat, Dependabot aber nicht aktualisiert
+export function missingEcosystems(facts, config) {
+  const present = new Set([...String(config || '').matchAll(/^\s*(?:-\s*)?package-ecosystem\s*:\s*["']?([\w-]+)/gm)].map((m) => m[1]));
+  const need = [facts.ci && ['github-actions'], facts.package_json && ['npm', 'bun'], facts.python && ['pip', 'uv'], facts.docker && ['docker'], facts.go && ['gomod'], facts.cargo && ['cargo']];
+  return need.filter((any) => any && !any.some((e) => present.has(e))).map((any) => any.join(' oder '));
+}
+
+// Was der Dateibaum allein nicht sagt: einzelne Dateien nachlesen. read(path) liefert den Text oder null.
+export async function enrichFacts(facts, paths, read) {
+  if (facts.package_json && (!facts.node_version || !facts.eslint)) {
+    const text = await read('package.json');
+    facts.node_version ||= hasNodeEngine(text);
+    try { facts.eslint ||= !!JSON.parse(text).eslintConfig; } catch { /* kein gültiges JSON */ }
+  }
+  if (facts.python && !facts.ruff && facts.pyproject) facts.ruff = /^\s*\[tool\.ruff/m.test(await read('pyproject.toml') || '');
+  const dependabot = paths.find((p) => /^\.github\/dependabot\.ya?ml$/.test(p));
+  if (dependabot) facts.dependabot_missing = missingEcosystems(facts, await read(dependabot));
+  const workflows = paths.filter((p) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(p));
+  if (workflows.length) {
+    let pr = false;
+    for (const path of workflows.slice(0, 10)) if ((pr = isPrWorkflow(await read(path)))) break;
+    if (pr || workflows.length <= 10) facts.ci_pr = pr;
+  }
+  return facts;
+}
 
 // engines.node aus package.json: zählt wie .nvmrc als festgehaltene Node-Version
 export function hasNodeEngine(text) {
@@ -42,6 +77,16 @@ export function factsFromTree(paths, truncated = false) {
     package_json_sub: packageJsonSub,
     node_lock: nodeLock,
     node_version: nodeVersion,
+    security_md: paths.some((p) => /^(\.github\/|docs\/)?security\.md$/i.test(p)),
+    pr_template: paths.some((p) => /^(\.github\/|docs\/)?pull_request_template(\.md$|\/)/i.test(p)),
+    precommit: has('.pre-commit-config.yaml', 'lefthook.yml', 'lefthook.yaml', '.lefthook.yml') || paths.some((p) => p.startsWith('.husky/')),
+    tests: paths.some((p) => !NOT_CODE.test(p) && /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_test\.(py|go)$/.test(p)),
+    ruff: has('ruff.toml', '.ruff.toml'),
+    eslint: [...root].some((n) => /^(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.[a-z]+)?|biome\.jsonc?)$/.test(n)),
+    tsconfig: paths.some((p) => !NOT_CODE.test(p) && /(^|\/)tsconfig(\.[\w-]+)?\.json$/.test(p)),
+    docker: has('dockerfile'),
+    go: has('go.mod'),
+    cargo: has('cargo.toml'),
     truncated: !!truncated,
   };
 }

@@ -67,6 +67,9 @@ test('github-sync: ältere Angaben neu einlesen und engines.node aus package.jso
     '/user/repos': [{ full_name: 'o/web', pushed_at: pushed, default_branch: 'main', language: 'JavaScript', has_issues: true, open_issues_count: 0 }],
     '/repos/o/web/git/trees/main': { tree: [{ type: 'blob', path: 'package.json' }] },
     '/repos/o/web/contents/package.json': { type: 'file', sha: 's', content: Buffer.from('{"engines":{"node":">=22"}}').toString('base64') },
+    '/repos/o/web/branches': [{ name: 'main' }, { name: 'alt' }],
+    '/repos/o/web/rules/branches/main': [{ type: 'pull_request' }],
+    '/repos/o/web/dependabot/alerts': [{ security_advisory: { severity: 'critical' } }],
   };
   let rows;
   const orig = globalThis.fetch;
@@ -84,6 +87,8 @@ test('github-sync: ältere Angaben neu einlesen und engines.node aus package.jso
   try {
     const r = await handler(new Request('https://x.test', { method: 'POST', headers: { authorization: 'Bearer jwt' }, body: '{}' }));
     assert.equal(r.status, 200);
-    assert.deepEqual([rows[0].facts.v, rows[0].facts.node, rows[0].facts.node_version, rows[0].facts.node_lock], [3, true, true, false]);
+    assert.deepEqual([rows[0].facts.v, rows[0].facts.node, rows[0].facts.node_version, rows[0].facts.node_lock], [4, true, true, false]);
+    const live = rows[0].facts.live; // laufende Angaben bei jedem Abgleich, auch ohne neuen Push
+    assert.deepEqual([live.protection, live.branches.n, live.alerts.critical, live.workflows], ['protected', 1, 1, []]);
   } finally { globalThis.fetch = orig; delete globalThis.Deno; }
 });
