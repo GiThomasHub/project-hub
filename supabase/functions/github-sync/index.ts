@@ -2,7 +2,8 @@
 import { json, getUser, rpc, restUser, restService, readJson, errorResponse, HttpError, corsHeaders } from '../_shared/http.js';
 import { makeGh, explainGithubError } from '../_shared/github.js';
 import { parseChecks, shortId } from '../_shared/todo_md.js';
-import { factsFromTree, hasNodeEngine, FACTS_VERSION, ciFromRuns, eachLimit } from '../_shared/repo_facts.js';
+import { factsFromTree, enrichFacts, FACTS_VERSION, ciFromRuns, eachLimit } from '../_shared/repo_facts.js';
+import { liveInfo } from '../_shared/repo_live.js';
 import { planPrTodos, todayFrom } from '../_shared/pr_todos.js';
 
 const env = Deno.env.toObject();
@@ -52,16 +53,18 @@ Deno.serve(async (req: Request) => {
         if (!r.facts || r.facts.v !== FACTS_VERSION || Date.parse(r.facts_pushed_at) !== Date.parse(r.pushed_at)) {
           const files = await gh.listFiles(r.full_name, r.default_branch);
           if (files) {
-            const facts = factsFromTree(files.paths, files.truncated);
-            if (facts.package_json && !facts.node_version) facts.node_version = hasNodeEngine((await gh.getFile(r.full_name, 'package.json', r.default_branch))?.text);
-            r.facts = facts; r.facts_pushed_at = r.pushed_at;
+            const facts = await enrichFacts(factsFromTree(files.paths, files.truncated), files.paths, async (path: string) => (await gh.getFile(r.full_name, path, r.default_branch))?.text ?? null);
+            r.facts = { ...facts, live: r.facts?.live }; r.facts_pushed_at = r.pushed_at;
           }
         }
       } catch { /* leeres Repo oder kein Leserecht */ }
-      if (!r.facts?.ci) { r.ci_status = null; r.ci_url = null; return; }
-      if (ciDenied) return;
-      try { const ci = ciFromRuns(await gh.latestRuns(r.full_name, r.default_branch)); r.ci_status = ci.status; r.ci_url = ci.url; }
-      catch (e: any) { if (e?.status === 403) ciDenied = true; }
+      let runs: any[] | null = null;
+      if (!r.facts?.ci) { r.ci_status = null; r.ci_url = null; }
+      else if (!ciDenied) {
+        try { runs = await gh.latestRuns(r.full_name, r.default_branch); const ci = ciFromRuns(runs); r.ci_status = ci.status; r.ci_url = ci.url; }
+        catch (e: any) { if (e?.status === 403) ciDenied = true; }
+      }
+      if (r.facts) r.facts = { ...r.facts, live: await liveInfo(gh, r, runs) };
     });
 
     if (rows.length) {

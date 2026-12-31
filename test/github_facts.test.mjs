@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { factsFromTree, hasNodeEngine, ciFromRuns, eachLimit } from '../supabase/functions/_shared/repo_facts.js';
+import { factsFromTree, hasNodeEngine, enrichFacts, isPrWorkflow, missingEcosystems, ciFromRuns, eachLimit } from '../supabase/functions/_shared/repo_facts.js';
 import { planPrTodos, prTitle, todayFrom } from '../supabase/functions/_shared/pr_todos.js';
 import { HUB_BRANCH } from '../supabase/functions/_shared/github.js';
-import { evalGrid, repoMatches, prUrl } from '../src/js/repogrid.js';
+import { evalGrid, repoMatches, prUrl, deployState } from '../src/js/repogrid.js';
+import { workflowStates, alertState, protectionState } from '../supabase/functions/_shared/repo_live.js';
 
 test('Facts: Dateien im Wurzelordner, Workflows, eingecheckte .env', () => {
   const f = factsFromTree(['README.md', 'CLAUDE.md', 'docs/setup.sh', '.github/workflows/ci.yml', 'app/.env', '.env.example', 'uv.lock']);
@@ -64,22 +65,25 @@ test('Tagesbeginn vom Gerät, unplausible Werte werden ersetzt', () => {
 
 const BASE = ['README.md', 'CLAUDE.md', '.gitignore', '.github/workflows/ci.yml', '.github/dependabot.yml'];
 const grid = (language, extra = []) => evalGrid({ language, facts: factsFromTree([...BASE, ...extra]) });
-const keys = (g) => g.checks.map((c) => c.key);
+const must = (g) => g.checks.filter((c) => c.level === 'must');
+const keys = (g) => must(g).map((c) => c.key);
+const score = (g) => `${g.ok}/${g.total}`;
 
 test('Grundraster: Punkte je nach Stack', () => {
   const docs = grid(null); const site = grid('HTML');
-  assert.deepEqual([docs.title, site.title], ['Grundraster 6/6', 'Grundraster 6/6']);
+  assert.deepEqual([score(docs), score(site), docs.title], ['6/6', '6/6', 'Grundraster: Pflicht erfüllt · 2 Empfehlungen']);
   const js = grid('JavaScript', ['src/app.js']);
-  assert.deepEqual([js.title, keys(js).slice(6)], ['Grundraster 6/8', ['setup_sh', 'env_example']]);
+  assert.deepEqual([score(js), keys(js).slice(6)], ['6/8', ['setup_sh', 'env_example']]);
   assert.match(js.checks.find((c) => c.key === 'env_example').hint, /Kommentar/);
   const node = grid('TypeScript', ['package.json', 'pnpm-lock.yaml', 'setup.sh', '.env.example']);
-  assert.deepEqual([node.title, keys(node).slice(8)], ['Grundraster 10/11 · Node', ['package_json', 'node_lock', 'node_version']]);
+  assert.deepEqual([score(node), node.title.endsWith('· Node'), keys(node).slice(8)], ['10/11', true, ['package_json', 'node_lock', 'node_version']]);
   assert.equal(grid('JavaScript', ['package.json', '.nvmrc']).checks.find((c) => c.key === 'node_version').ok, true);
   const py = evalGrid({ language: null, facts: factsFromTree(['README.md', 'requirements.txt', '.env']) });
   assert.equal(py.total, 11);
   assert.match(py.checks.find((c) => c.key === 'uv').hint, /pip/);
   assert.equal(py.checks.find((c) => c.key === 'env_safe').ok, false);
-  assert.equal(grid('Python', ['package.json']).title, 'Grundraster 7/14 · Python + Node');
+  const both = grid('Python', ['package.json']);
+  assert.deepEqual([score(both), both.title.endsWith('· Python + Node')], ['7/14', true]);
   assert.equal(evalGrid({ facts: null }), null);
 });
 
@@ -100,6 +104,56 @@ test('Grundraster: Node ohne package.json im Hauptverzeichnis fällt auf', () =>
   // Zwischengespeicherte Angaben der Version 2 bleiben erfüllt
   const { package_json, package_json_sub, ...v2 } = factsFromTree([...BASE, 'package.json']);
   assert.equal(check(evalGrid({ language: 'JavaScript', facts: v2 })).ok, true);
+});
+
+test('Grundraster: Empfehlungen je Stack, getrennt gezählt', () => {
+  const should = (g) => g.checks.filter((c) => c.level === 'should').map((c) => c.key);
+  assert.deepEqual(should(grid(null)), ['security_md', 'pr_template']);
+  assert.deepEqual(should(grid('Python')), ['security_md', 'pr_template', 'precommit', 'tests', 'ruff']);
+  assert.deepEqual(should(grid('TypeScript')), ['security_md', 'pr_template', 'precommit', 'tests', 'eslint', 'tsconfig']);
+  const full = grid('TypeScript', ['SECURITY.md', '.github/pull_request_template.md', '.husky/pre-commit', 'src/a.test.ts', 'biome.json', 'tsconfig.json']);
+  assert.equal(full.recommended, 0);
+  assert.equal(grid('JavaScript', ['node_modules/x/test/a.js']).checks.find((c) => c.key === 'tests').ok, false);
+});
+
+test('Dependabot-Abdeckung und CI bei Pull Requests', async () => {
+  assert.equal(isPrWorkflow('on:\n  pull_request:\n  push:\n'), true);
+  assert.equal(isPrWorkflow('on: [push, pull_request]\n'), true);
+  assert.equal(isPrWorkflow('on: pull_request\n'), true);
+  assert.equal(isPrWorkflow('on:\n  push:\n    branches: [main] # nicht bei pull_request: nur main\n'), false);
+  const facts = { ci: true, package_json: true, python: true };
+  assert.deepEqual(missingEcosystems(facts, 'updates:\n  - package-ecosystem: "github-actions"\n  - package-ecosystem: uv\n'), ['npm oder bun']);
+  const paths = ['package.json', '.github/dependabot.yml', '.github/workflows/deploy.yml', 'pyproject.toml'];
+  const files = { 'package.json': '{"engines":{"node":"22"},"eslintConfig":{}}', '.github/dependabot.yml': '- package-ecosystem: npm\n', '.github/workflows/deploy.yml': 'on:\n  push:\n', 'pyproject.toml': '[tool.ruff]\n' };
+  const f = await enrichFacts(factsFromTree(paths), paths, async (path) => files[path]);
+  assert.deepEqual([f.node_version, f.eslint, f.ruff, f.ci_pr, f.dependabot_missing], [true, true, true, false, ['github-actions', 'pip oder uv']]);
+  const g = evalGrid({ language: 'Python', facts: f });
+  assert.deepEqual([g.checks.find((c) => c.key === 'ci').ok, g.checks.find((c) => c.key === 'ci').hint], [false, 'kein Workflow läuft bei Pull Requests']);
+  assert.match(g.checks.find((c) => c.key === 'dependabot_all').hint, /github-actions/);
+});
+
+test('Laufende Angaben: Workflows, Alerts, Schutz des Standardbranchs', async () => {
+  const wf = (id, name, state = 'active') => ({ id, name, state, path: `.github/workflows/${name}.yml`, html_url: 'https://github.com/o/a' });
+  const run = (workflow_id, conclusion, status = 'completed') => ({ workflow_id, conclusion, status, html_url: 'https://github.com/o/a/r' });
+  const states = workflowStates([wf(1, 'CI'), wf(2, 'Deploy'), wf(3, 'alt', 'disabled_inactivity'), wf(4, 'nie'), wf(5, 'weg', 'deleted')], [run(1, 'success'), run(1, 'failure'), run(2, 'failure')]);
+  assert.deepEqual(states.map((w) => w.status), ['success', 'failure', 'inactive', 'none']);
+  assert.deepEqual(deployState(states).status, 'failure');
+  const denied = (detail) => () => { throw Object.assign(new Error('403'), { status: 403, detail }); };
+  assert.equal((await alertState(denied('Dependabot alerts are disabled for this repository.'))).state, 'off');
+  assert.equal((await alertState(denied('Resource not accessible by personal access token'))).state, 'denied');
+  await assert.rejects(alertState(denied('API rate limit exceeded')));
+  assert.deepEqual(await alertState(async () => [{ security_advisory: { severity: 'high' } }, { security_advisory: { severity: 'low' } }]), { state: 'ok', total: 2, critical: 0, high: 1, more: false });
+  const gh = (rules) => ({ branchRules: async () => rules });
+  assert.equal(await protectionState(gh([{ type: 'pull_request' }]), 'o/a', 'main', false), 'protected');
+  assert.equal(await protectionState(gh([{ type: 'deletion' }]), 'o/a', 'main', false), 'open');
+  assert.equal(await protectionState(gh([]), 'o/a', 'main', true), 'unreadable');
+  assert.equal(await protectionState({ branchRules: denied('Upgrade to GitHub Pro or make this repository public') }, 'o/a', 'main', false), 'unavailable');
+
+  const repo = { language: null, default_branch: 'main', facts: { ...factsFromTree(BASE), live: { protection: 'open', workflows: states, alerts: { state: 'denied' } } } };
+  const g = evalGrid(repo); const c = (k) => g.checks.find((x) => x.key === k);
+  assert.deepEqual([c('protection').ok, c('workflows_ok').ok, c('workflows_ok').hint, c('alerts').ok], [false, false, 'Deploy, alt', null]);
+  assert.equal(score(g), '6/8'); // nicht Prüfbares zählt nicht
+  assert.ok(repoMatches({ full_name: 'o/a', facts: { live: { alerts: { state: 'ok', critical: 1, high: 0 } } } }, 'attention', new Map()));
 });
 
 test('Filter und PR-Adresse', () => {

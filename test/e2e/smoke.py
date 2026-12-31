@@ -695,6 +695,12 @@ def main():
             tables['projects'][pid] = {**copy.deepcopy(base), 'id': pid, 'name': 'Ein sehr langes Projekt mit Wort' + 'x' * 60, 'progress_note': 'Notiz ohne Umbruch ' + 'y' * 120 + ' und noch mehr Text danach', 'sort_key': 'zz'}
             td = copy.deepcopy([r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0])
             tables['items']['00000000-0000-4000-8000-00000000f002'] = {**td, 'id': '00000000-0000-4000-8000-00000000f002', 'project_id': pid, 'title': 'Lang ' + 'z' * 90, 'done': False}
+            # Laufende Angaben: Workflows, Alerts, Schutz von main, Branches
+            gh_key = [k for k, r in tables['github_repos'].items() if r['full_name'] == 'o/app'][0]
+            app_repo = tables['github_repos'][gh_key]
+            live = {'protection': 'protected', 'branches': {'n': 3, 'more': False}, 'oldest_pr': '2026-01-01T00:00:00Z', 'alerts': {'state': 'ok', 'total': 2, 'critical': 0, 'high': 1, 'more': False},
+                    'workflows': [{'name': 'CI', 'status': 'success', 'deploy': False, 'url': 'https://github.com/o/app/actions/runs/1'}, {'name': 'Deploy (GitHub Pages)', 'status': 'failure', 'deploy': True, 'url': 'javascript:alert(1)'}]}
+            tables['github_repos'][gh_key] = {**app_repo, 'default_branch': 'main', 'facts': {**app_repo['facts'], 'live': live}}
             m.goto('http://localhost:8765/index.html#/hub'); m.wait_for_selector('h1:has-text("Hub")')
             m.locator('.more-btn').tap(); m.wait_for_selector('#more-menu a:has-text("GitHub")')
             mb = m.locator('#more-menu').bounding_box(); vp = m.viewport_size
@@ -713,6 +719,13 @@ def main():
                 e = it.locator('.repo-actions .icon-btn').bounding_box(); assert e['x'] + e['width'] <= vp['width'], ('Ausblenden nicht sichtbar', e)
             assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
             m.screenshot(path='/tmp/ph-gh-mobile.png')
+            row = m.locator('.repo-item:has-text("o/app")')
+            txt = row.inner_text(); assert all(x in txt for x in ('Deploy rot', '2 Alerts (1 hoch)', 'main geschützt', '3 weitere Branches', 'Ältester PR seit', 'Pflichtpunkte offen')), txt
+            assert row.locator('a:has-text("Deploy rot")').get_attribute('href') == 'https://github.com/o/app/actions'  # nur GitHub-Adressen
+            row.locator('summary').tap(); grid = row.locator('.repo-grid').inner_text()
+            assert all(x in grid for x in ('Workflows', 'Deploy (GitHub Pages)', 'main geschützt (Ruleset mit PR-Pflicht)', 'Keine hohen Dependabot-Alerts')), grid
+            assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            row.screenshot(path='/tmp/ph-gh-live.png'); row.locator('summary').tap()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
             m.locator('.fab').tap(); q = m.locator('.modal.sm textarea'); q.tap()
             q.fill('Handy eins'); m.locator('button:has-text("Erfassen + weiter")').tap(); m.wait_for_timeout(300)
