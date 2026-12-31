@@ -401,6 +401,31 @@ def main():
             assert len(tables['project_goals']) == 2, tables['project_goals']
             page.reload(); page.wait_for_selector('.card.timeline')
             assert page.locator('.show-row label:has-text("Timeline") input').is_checked(), 'Timeline-Anzeige bleibt gespeichert'
+            # Code-Snippets: ausgeblendet, einblenden, anlegen, kopieren, bearbeiten, löschen
+            assert page.locator('.card.snippets').count() == 0, 'Snippets standardmässig ausgeblendet'
+            page.locator('.show-row label:has-text("Code-Snippets") input').check(); page.wait_for_selector('.card.snippets')
+            ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+            code = 'git switch main && git pull\n  supabase functions deploy github-sync'
+            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form input', 'Deploy'); page.fill('.snippet-form textarea', code + '\n\n')
+            page.click('.snippet-form button:has-text("Speichern")')
+            try: page.wait_for_selector('.snippet pre', timeout=8000)
+            except Exception:
+                print('DBG', page.evaluate("[...document.querySelectorAll('.snippets input, .snippets textarea')].map(e=>e.tagName+':'+JSON.stringify(e.value))"), page.evaluate("[...document.querySelectorAll('.toast')].map(e=>e.textContent)"), page.evaluate("document.querySelector('.snippets')?.innerText"), [r.get('snippets') for r in tables['projects'].values()], flush=True); raise
+            page.click('button[aria-label="Kopieren: Deploy"]'); page.wait_for_selector('.toast:has-text("Kopiert")')
+            assert page.evaluate('navigator.clipboard.readText()') == code
+            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form textarea', '<img src=x onerror=alert(1)>')
+            page.click('.snippet-form button:has-text("Speichern")')
+            try: page.wait_for_selector('.snippet >> nth=1', timeout=8000)
+            except Exception:
+                print('DBG', page.evaluate("[...document.querySelectorAll('.snippets input, .snippets textarea')].map(e=>e.tagName+':'+JSON.stringify(e.value))"), page.evaluate("[...document.querySelectorAll('.toast')].map(e=>e.textContent)"), page.evaluate("document.querySelector('.snippets')?.innerText"), [r.get('snippets') for r in tables['projects'].values()], flush=True); raise
+            assert page.locator('.snippets img').count() == 0, 'Code wird als Text gezeigt'
+            page.click('button[aria-label="Bearbeiten: Deploy"]'); page.fill('.snippet-form input', 'Deploy Sync')
+            page.click('.snippet-form button:has-text("Speichern")'); page.wait_for_selector('.snippet-title:text-is("Deploy Sync")')
+            page.wait_for_timeout(600); page.emulate_media(color_scheme='dark'); page.locator('.card.snippets').screenshot(path='/tmp/ph-snippets.png'); page.emulate_media(color_scheme='light')
+            page.click('button[aria-label="Löschen: Snippet"]'); page.click('.modal button.danger'); page.wait_for_selector('.snippet >> nth=1', state='detached')
+            page.wait_for_timeout(400)
+            saved = [r for r in tables['projects'].values()][0]['snippets']
+            assert [(s['title'], s['code']) for s in saved] == [('Deploy Sync', code)], saved
             page.click('button[title="Projekt-Einstellungen"]')
             page.locator('.modal label:has-text("Geheimes Projekt") input').check()
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
@@ -692,7 +717,8 @@ def main():
             # lange Namen/Notizen dürfen die Seite nicht verbreitern (sonst zoomt das Handy heraus)
             import copy
             base = list(tables['projects'].values())[0]; pid = '00000000-0000-4000-8000-00000000f001'
-            tables['projects'][pid] = {**copy.deepcopy(base), 'id': pid, 'name': 'Ein sehr langes Projekt mit Wort' + 'x' * 60, 'progress_note': 'Notiz ohne Umbruch ' + 'y' * 120 + ' und noch mehr Text danach', 'sort_key': 'zz'}
+            tables['projects'][pid] = {**copy.deepcopy(base), 'id': pid, 'name': 'Ein sehr langes Projekt mit Wort' + 'x' * 60, 'progress_note': 'Notiz ohne Umbruch ' + 'y' * 120 + ' und noch mehr Text danach', 'sort_key': 'zz',
+                                     'show_snippets': True, 'snippets': [{'id': 's1', 'title': 'Lang ' + 't' * 80, 'code': 'echo ' + 'q' * 200}]}
             td = copy.deepcopy([r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0])
             tables['items']['00000000-0000-4000-8000-00000000f002'] = {**td, 'id': '00000000-0000-4000-8000-00000000f002', 'project_id': pid, 'title': 'Lang ' + 'z' * 90, 'done': False}
             # Laufende Angaben: Workflows, Alerts, Schutz von main, Branches
@@ -726,6 +752,13 @@ def main():
             assert all(x in grid for x in ('Workflows', 'Deploy (GitHub Pages)', 'main geschützt (Ruleset mit PR-Pflicht)', 'Keine hohen Dependabot-Alerts')), grid
             assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
             row.screenshot(path='/tmp/ph-gh-live.png'); row.locator('summary').tap()
+            m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.snippet pre')
+            m.wait_for_timeout(1500); assert m.evaluate('window.innerWidth') == 320, ('Projektseite ist breiter als das Handy', m.evaluate('window.innerWidth'))
+            bb = m.locator('button[aria-label^="Kopieren:"]').bounding_box(); assert bb['x'] + bb['width'] <= 320, ('Kopieren nicht sichtbar', bb)
+            m.wait_for_timeout(2000); m.locator('.card.snippets').scroll_into_view_if_needed(); m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-mobile.png')
+            m.locator('button:has-text("+ Snippet")').tap(); m.wait_for_selector('.snippet-form textarea'); m.wait_for_timeout(300)
+            assert m.evaluate('window.innerWidth') == 320, 'Formular passt aufs Handy'
+            m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-form.png'); m.locator('.snippet-form button:has-text("Abbrechen")').tap()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
             m.locator('.fab').tap(); q = m.locator('.modal.sm textarea'); q.tap()
             q.fill('Handy eins'); m.locator('button:has-text("Erfassen + weiter")').tap(); m.wait_for_timeout(300)

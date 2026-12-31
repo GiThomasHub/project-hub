@@ -9,7 +9,8 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - Projekt-Favoriten (Stern): eigene Tabelle über der Projektliste, zuoberst im Hub und in der Auswahl beim Erfassen
 - Todos, Notizen, Projekte mit Links (GitHub-Repo, PC-Ordner als Pfadtext, URLs)
 - Sortierung in Übersicht, Projektliste und innerhalb der Projekte (Checkliste inkl. Fälligkeit, Notizen); Projekte lassen sich archivieren (und wiederherstellen); je Projekt eine persönliche Notiz «Aktueller Stand» mit Speicherdatum
-- Timeline je Projekt: Ziele mit Zieldatum und Subzielen, Todos lassen sich Zielen zuordnen (Fortschritt pro Ziel); Links, Aktueller Stand und Timeline werden direkt unter dem Projekttitel per Tickbox ein-/ausgeblendet (je Projekt gespeichert)
+- Timeline je Projekt: Ziele mit Zieldatum und Subzielen, Todos lassen sich Zielen zuordnen (Fortschritt pro Ziel); Links, Aktueller Stand, Timeline und Code-Snippets werden direkt unter dem Projekttitel per Tickbox ein-/ausgeblendet (je Projekt gespeichert)
+- Code-Snippets je Projekt: Beschreibung und Code, mit Kopieren-Knopf
 - Hub als Startseite: heute fällige und überfällige Todos (abhakbar, PR-Todos per Schalter ausblendbar, auch in Übersicht, Planung und Projekt), schnelle Freitext-Notiz, Projektkarten, anstehende Ziele, Wochenstreifen, Stand-Notizen und zuletzt geöffnete Projekte; geheime und archivierte Projekte erscheinen nicht, Kacheln lassen sich pro Gerät ausblenden. GitHub und Einstellungen liegen im «Mehr»-Menü
 - Fotos und Dokumente als Anhänge
 - Hub-Connector: Claude liest in jedem Chat Projekte und Todos und legt neue an (ohne Löschen; geheime und für KI gesperrte Projekte bleiben unsichtbar)
