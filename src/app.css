@@ -145,9 +145,19 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .tabs.m3 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px 8px 0 0; }
 .tabs.m3 .tab.active { background: transparent; color: var(--accent); }
 .tabs.m3 .tab.active:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-/* Untere Reihe (Material 3 Secondary Tabs): ruhigere Schrift, dünnerer Indikator */
-.tabs.m3.sub .tab.active { color: var(--text); }
-.tabs.m3.sub .tab.active .tab-label::after { height: 2px; border-radius: 0; }
+/* Untere Reihe als verbundene Knöpfe (Material 3 Connected Button Group): klar getrennt von den Tabs darüber.
+   Sichtbar 40 px hoch, Trefferfläche 48 px (::after), innen 8 px und aussen 20 px Rundung, aktiv ganz rund. */
+.tabs.m3.sub { gap: 2px; border-bottom: 0; padding: 4px 0; }
+.tabs.m3.sub .tab { position: relative; min-height: 40px; padding: 0 6px; border-radius: 8px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.tabs.m3.sub .tab::after { content: ''; position: absolute; inset: -4px 0; }
+.tabs.m3.sub .tab:first-child { border-radius: 20px 8px 8px 20px; }
+.tabs.m3.sub .tab:last-child { border-radius: 8px 20px 20px 8px; }
+.tabs.m3.sub .tab:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
+.tabs.m3.sub .tab.active { border-radius: 20px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); color: var(--text); box-shadow: none; }
+.tabs.m3.sub .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tabs.m3.sub .tab .tab-label { padding: 0; }
+.tabs.m3.sub .tab.active .tab-label::after { content: none; }
+@media (forced-colors: active) { .tabs.m3.sub .tab.active { forced-color-adjust: none; background: Highlight; color: HighlightText; } } /* Windows-Kontrastdesign */
 .tabs.m3 .tab-label { position: relative; display: inline-block; padding: 14px 0; line-height: 20px; }
 .tabs.m3 .tab.active .tab-label::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
 details.archive { margin-top: 12px; }

@@ -141,7 +141,9 @@ def main():
             # Tabs (Material 3): Tablist, ausgewählter Tab mit Indikator, Pfeiltasten wechseln den Tab
             tl = page.locator('.tabs.m3[aria-label="Inhalte"]'); assert tl.locator('[role=tab]').count() == 4 and tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Checkliste')
             tabs_bb = [t.bounding_box() for t in tl.locator('[role=tab]').all()]; assert max(b['width'] for b in tabs_bb) - min(b['width'] for b in tabs_bb) < 40 or len(tabs_bb) == 4, tabs_bb
-            ind = tl.locator('[role=tab].active .tab-label').evaluate("el => { const s = getComputedStyle(el, '::after'); return [s.height, s.borderTopLeftRadius, s.backgroundColor]; }"); assert ind[0] == '2px', ind  # untere Reihe: dünner Indikator
+            assert page.locator('.tabs.m3[aria-label="Inhalte"] [role=tab].active .tab-label').evaluate("el => getComputedStyle(el, '::after').content") == 'none'  # untere Reihe: Knöpfe ohne Indikator
+            seg = [(t.bounding_box(), t.evaluate('e => [getComputedStyle(e).borderTopLeftRadius, getComputedStyle(e).backgroundColor]')) for t in tl.locator('[role=tab]').all()]
+            assert all(b['height'] == 40 for b, _ in seg) and seg[0][1][0] == '20px' and seg[1][1][0] == '8px' and seg[0][1][1] != seg[1][1][1], seg
             top_ind = page.locator('.tabs[aria-label="Projektbereiche"] [role=tab].active .tab-label').evaluate("el => { const s = getComputedStyle(el, '::after'); return [s.height, s.borderTopLeftRadius]; }"); assert top_ind == ['3px', '3px'], top_ind
             assert tl.locator('[role=tab]:not(.active) .tab-label').first.evaluate("el => getComputedStyle(el, '::after').content") in ('none', 'normal')
             tl.locator('[role=tab][aria-selected=true]').focus(); page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
@@ -797,6 +799,7 @@ def main():
             m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.tabs[aria-label="Projektbereiche"]')
             bar = m.locator('.tabs[aria-label="Projektbereiche"]')
             assert bar.evaluate('e => e.scrollWidth <= e.clientWidth'), 'alle fünf Tabs passen auf 320 px'
+            assert m.locator('.tabs[aria-label="Inhalte"]').evaluate('e => e.scrollWidth <= e.clientWidth'), 'untere Reihe passt auf 320 px'
             m.screenshot(path='/tmp/ph-project-mobile.png'); bar.locator('[role=tab]:has-text("Code")').tap(); m.wait_for_selector('.cat-toggle >> nth=1')
             assert m.locator('.snippet-toggle:visible').count() == 0, 'Kategorien anfangs zugeklappt'
             assert m.locator('.snippet pre:visible').count() == 0, 'am Handy anfangs zugeklappt'
