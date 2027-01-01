@@ -34,10 +34,10 @@ export function noteFromText(text) {
 // Sync-Hinweis nur bei einem echten Problem. «syncing» zählt nicht: sonst blitzt er nach jeder Änderung kurz auf.
 export const syncProblem = (state) => ['offline', 'server', 'rejected', 'error', 'auth'].includes(state);
 
-// Zeilen aller (nicht erledigten) Ziele mit Datum über alle Projekte, deren Timeline eingeblendet ist; nach Datum, höchstens `limit`.
+// Zeilen aller (nicht erledigten) Ziele mit Datum über alle Projekte; nach Datum, höchstens `limit`.
 export function upcomingGoals(projects, goals, items, now = new Date(), limit = 6) {
   const rows = [];
-  for (const p of hubProjects(projects).filter((x) => x.show_timeline === true)) {
+  for (const p of hubProjects(projects)) {
     const mine = goals.filter((g) => g.project_id === p.id);
     for (const r of buildTimeline(mine, items.filter((i) => i.project_id === p.id), { subgoals: true, today: now })) {
       if (!r.goal.done && r.goal.target_date) rows.push({ ...r, project: p });
@@ -50,7 +50,7 @@ export function upcomingGoals(projects, goals, items, now = new Date(), limit = 
 export function projectSummary(p, items, goals, now = new Date()) {
   const todos = items.filter((i) => i.project_id === p.id && i.kind === 'todo');
   const open = todos.filter((i) => !i.done);
-  const next = p.show_timeline === true ? upcomingGoals([p], goals, items, now, 1)[0] || null : null;
+  const next = upcomingGoals([p], goals, items, now, 1)[0] || null;
   return { project: p, open: open.length, done: todos.length - open.length, total: todos.length,
     overdue: open.filter((i) => dueBucket(i.due_at, now) === 'overdue').length, next };
 }
@@ -63,9 +63,9 @@ export function weekStrip(items, now = new Date()) {
   return Array.from({ length: 7 }, (_, n) => { const d = addDays(start, n); return { date: d, key: dayKey(d), count: counts.get(dayKey(d)) || 0, today: n === 0 }; });
 }
 
-// Projekte mit Stand-Notiz (nicht ausgeblendet), zuletzt gespeicherte zuerst; days = Alter in Tagen
+// Projekte mit Stand-Notiz, zuletzt gespeicherte zuerst; days = Alter in Tagen
 export function statusNotes(projects, now = new Date(), limit = 5) {
-  return hubProjects(projects).filter((p) => p.show_progress !== false && (p.progress_note || '').trim())
+  return hubProjects(projects).filter((p) => (p.progress_note || '').trim())
     .map((p) => ({ project: p, line: p.progress_note.trim().split('\n').find((l) => l.trim()), at: p.progress_note_at || null,
       days: p.progress_note_at ? Math.max(0, Math.round((startOfDay(now) - startOfDay(new Date(p.progress_note_at))) / 86400000)) : null }))
     .sort((a, b) => (b.at || '').localeCompare(a.at || '')).slice(0, limit);

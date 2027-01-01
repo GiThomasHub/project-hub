@@ -145,6 +145,9 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 .tabs.m3 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px 8px 0 0; }
 .tabs.m3 .tab.active { background: transparent; color: var(--accent); }
 .tabs.m3 .tab.active:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* Untere Reihe (Material 3 Secondary Tabs): ruhigere Schrift, dünnerer Indikator */
+.tabs.m3.sub .tab.active { color: var(--text); }
+.tabs.m3.sub .tab.active .tab-label::after { height: 2px; border-radius: 0; }
 .tabs.m3 .tab-label { position: relative; display: inline-block; padding: 14px 0; line-height: 20px; }
 .tabs.m3 .tab.active .tab-label::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
 details.archive { margin-top: 12px; }
@@ -204,8 +207,9 @@ textarea.title-input { min-height: 42px; max-height: 40vh; resize: none; overflo
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
 .chip { border-radius: 999px; padding: 3px 11px; min-height: 0; font-size: .85rem; }
 .chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.toast .undo { margin-left: 12px; background: transparent; color: #fff; border-color: #fff8; min-height: 0; padding: 2px 10px; pointer-events: auto; }
+.toast .undo { margin-left: 12px; background: transparent; color: #fff; border-color: #fff8; min-height: 0; padding: 2px 10px; }
 .toast.show { pointer-events: auto; }
+.toast:not(.show) .undo { visibility: hidden; } /* ausgeblendete Meldung darf nichts verdecken */
 textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; }
 .repo-hidden { opacity: .55; }
 /* GitHub: verlinkte Kennzahlen und Grundraster */
@@ -277,7 +281,7 @@ a.badge:hover { border-color: var(--accent); }
 .icon-btn[hidden] { display: none; }
 .time-row { flex-wrap: nowrap; gap: 4px; } .time-row input { flex: 1 1 auto; min-width: 0; }
 
-/* Anzeigen-Leiste unter dem Projekttitel */
+/* Kacheln im Hub ein- und ausblenden */
 .show-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 4px; }
 .show-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
 .show-toggle input, .card-head .check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
