@@ -13,7 +13,7 @@ Statische Web-App (Vanilla JS, PWA) auf GitHub Pages, Synchronisation und Login 
 - Code-Snippets je Projekt: Beschreibung, Code im Kasten mit Kopieren-Knopf, weitere Erklärung hinter ⓘ; eigene, sortierbare Kategorien, aufklappbar, mit Schalter «Alle einblenden»
 - Hub als Startseite: heute fällige und überfällige Todos (abhakbar, PR-Todos per Schalter ausblendbar, auch in Übersicht, Planung und Projekt), schnelle Freitext-Notiz, Projektkarten, anstehende Ziele, Wochenstreifen, Stand-Notizen und zuletzt geöffnete Projekte; geheime und archivierte Projekte erscheinen nicht, Kacheln lassen sich pro Gerät ausblenden. GitHub und Einstellungen liegen im «Mehr»-Menü
 - Fotos und Dokumente als Anhänge
-- Hub-Connector: Claude liest in jedem Chat Projekte und Todos und legt neue an (ohne Löschen; geheime und für KI gesperrte Projekte bleiben unsichtbar)
+- Hub-Connector: Claude liest in jedem Chat Projekte und Todos und legt neue Todos, Notizen, Links und Code-Snippets an (ohne Löschen; geheime und für KI gesperrte Projekte bleiben unsichtbar)
 - Übersichten über alle Projekte, private Einträge ohne Projekt
 - Planung: Tage untereinander; Todos werden in der Detailkarte («Fällig am») einem Tag zugeteilt
 - «Per E-Mail senden»: Text kopieren und Mailprogramm öffnen (kein E-Mail-Eingang)

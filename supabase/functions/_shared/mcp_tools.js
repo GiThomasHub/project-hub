@@ -1,4 +1,4 @@
-// Werkzeuge des Hub-Connectors: lesen und anlegen, bewusst ohne Löschen, Abhaken oder Ändern bestehender Todos.
+// Werkzeuge des Hub-Connectors: lesen und anlegen, bewusst ohne Löschen, Abhaken oder Ändern bestehender Todos und Snippets.
 // db liefert nur Daten des angemeldeten Benutzers (siehe mcp_db.js). Geheime, für KI gesperrte und archivierte Projekte existieren hier nicht.
 import { zurichParts, zurichToIso, addDaysTo } from './zurich.js';
 
@@ -6,13 +6,16 @@ export class ToolError extends Error {}
 
 const str = (max, description, extra = {}) => ({ type: 'string', minLength: 1, maxLength: max, description, ...extra });
 const PROJECT = str(200, 'Projektname (auch Anfang des Namens) oder Projekt-ID');
+// Offensichtliche Zugangsdaten gehören nicht in den Hub (kein vollständiger Scanner)
+const SECRET = /sb_secret\w{8,}|sk-ant-[\w-]{20,}|sk-proj-[\w-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|phub_[\w-]{43}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const MAX_SNIPPETS = 50; const MAX_CATEGORIES = 30; // wie in der App (src/js/snippets.js)
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const tool = (name, title, description, properties, required, annotations) => ({ name, title, description, inputSchema: { type: 'object', properties, required, additionalProperties: false }, annotations: { title, ...annotations } });
 
 export const TOOLS = [
   tool('list_projects', 'Projekte auflisten', 'Alle Projekte im Project Hub mit Anzahl offener Todos und aktuellem Stand.', {}, [], READ),
-  tool('get_project', 'Projekt ansehen', 'Ein Projekt mit Beschreibung, aktuellem Stand, Links, offenen Todos und Notizen.', { project: PROJECT }, ['project'], READ),
+  tool('get_project', 'Projekt ansehen', 'Ein Projekt mit Beschreibung, aktuellem Stand, Links, offenen Todos, Notizen und den Titeln der Code-Snippets.', { project: PROJECT }, ['project'], READ),
   tool('list_todos', 'Todos auflisten', 'Todos nach Fälligkeit. «today» enthält heute fällige und überfällige.', {
     filter: { type: 'string', enum: ['today', 'overdue', 'week', 'open', 'done'], description: 'today = heute und überfällig, week = bis in 7 Tagen, open = alle offenen (Standard), done = zuletzt erledigte' },
     project: PROJECT }, [], READ),
@@ -24,6 +27,9 @@ export const TOOLS = [
     title: str(500, 'Kurzer Titel'), text: str(50000, 'Inhalt (Markdown)'), project: { ...PROJECT, description: `${PROJECT.description}; weglassen = privat` } }, ['title', 'text'], ADD),
   tool('add_project_link', 'Link zum Projekt hinzufügen', 'Ergänzt einen Link beim Projekt, z. B. zu einem Claude-Chat. Bestehende Links bleiben unverändert.', {
     project: PROJECT, url: str(2000, 'Adresse (https)'), title: str(100, 'Bezeichnung') }, ['project', 'url'], ADD),
+  tool('add_code_snippet', 'Code-Snippet anlegen', 'Legt beim Projekt ein Code-Snippet zum Kopieren an (Befehl oder Codeteil) und blendet das Element «Code-Snippets» ein. Eine fehlende Kategorie wird angelegt; gibt es den Titel oder denselben Code schon, wird nichts geändert. Nie Passwörter, Keys oder Tokens erfassen, sondern Platzhalter wie <TOKEN>.', {
+    project: PROJECT, title: str(200, 'Kurze Beschreibung, was der Befehl tut'), code: str(10000, 'Der Befehl oder Code, unverändert zum Kopieren, ohne Markdown-Zaun'),
+    info: str(2000, 'Weitere Erklärung: wann nötig, worauf achten'), category: str(60, 'Name der Kategorie, z. B. Deployment; weglassen = ohne Kategorie') }, ['project', 'title', 'code'], ADD),
 ];
 
 // Kleine Prüfung gegen das eigene Schema (Typ, Länge, Muster, Auswahl, unbekannte Felder)
@@ -84,8 +90,11 @@ export async function runTool(name, rawArgs, { db, now = new Date(), uuid = () =
   }
   if (name === 'get_project') {
     const items = await db.items(`project_id=eq.${project.id}&done=eq.false`);
+    const extra = await db.snippets(project);
+    const categoryName = new Map((extra?.snippet_categories || []).map((c) => [c.id, c.name]));
     return { id: project.id, name: project.name, status: project.status, description: cut(project.description, 4000), current_state: project.progress_note || undefined, github_repo: project.github_repo || undefined,
-      links: project.links || [], open_todos: items.filter((i) => i.kind === 'todo').slice(0, 100).map((i) => todoOut(i, names)), notes: items.filter((i) => i.kind === 'note').slice(0, 50).map((i) => ({ id: i.id, title: i.title, text: cut(i.body, 1000) })) };
+      links: project.links || [], open_todos: items.filter((i) => i.kind === 'todo').slice(0, 100).map((i) => todoOut(i, names)), notes: items.filter((i) => i.kind === 'note').slice(0, 50).map((i) => ({ id: i.id, title: i.title, text: cut(i.body, 1000) })),
+      code_snippet_categories: [...categoryName.values()], code_snippets: (extra?.snippets || []).map((s) => ({ title: s.title || cut(s.code, 80), category: categoryName.get(s.category) })) };
   }
   if (name === 'list_todos') {
     const filter = args.filter || 'open';
@@ -108,6 +117,7 @@ export async function runTool(name, rawArgs, { db, now = new Date(), uuid = () =
     await db.insertItem(row);
     return { created: true, id: row.id, title: row.title, project: project?.name || 'privat', due_date: args.due_date, due_time: args.due_time };
   }
+  if (name === 'add_code_snippet') return addSnippet(db, project, args, { now, uuid });
   // add_project_link
   const url = httpsUrl(args.url);
   const links = Array.isArray(project.links) ? project.links : [];
@@ -115,4 +125,29 @@ export async function runTool(name, rawArgs, { db, now = new Date(), uuid = () =
   if (links.length >= 50) throw new ToolError('Das Projekt hat schon 50 Links');
   if (!(await db.patchProject(project, { links: [...links, { url, title: (args.title || '').trim() }], updated_at: now.toISOString() }))) throw new ToolError('Das Projekt wurde gerade geändert. Bitte nochmals versuchen.');
   return { added: true, project: project.name, url };
+}
+
+async function addSnippet(db, project, args, { now, uuid }) {
+  if ([args.title, args.code, args.info].some((v) => v && SECRET.test(v))) throw new ToolError('Das sieht nach einem Passwort oder Key aus. Bitte durch einen Platzhalter wie <TOKEN> ersetzen.');
+  const title = args.title.replace(/\s+/g, ' ').trim();
+  const code = args.code.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd(); // Einrückungen bleiben erhalten
+  const row = await db.snippets(project);
+  if (!row) throw new ToolError('Das Projekt wurde gerade geändert. Bitte nochmals versuchen.');
+  const snippets = Array.isArray(row.snippets) ? row.snippets : [];
+  const same = snippets.find((s) => s.code === code || (s.title || '').toLowerCase() === title.toLowerCase());
+  if (same) return { added: false, reason: `Schon vorhanden: «${same.title || title}»`, project: project.name };
+  if (snippets.length >= MAX_SNIPPETS) throw new ToolError(`Das Projekt hat schon ${MAX_SNIPPETS} Snippets`);
+
+  let categories = Array.isArray(row.snippet_categories) ? row.snippet_categories : [];
+  const wanted = args.category?.replace(/\s+/g, ' ').trim();
+  let category = wanted ? categories.find((c) => c.name.toLowerCase() === wanted.toLowerCase()) : null;
+  if (wanted && !category) {
+    if (categories.length >= MAX_CATEGORIES) throw new ToolError(`Das Projekt hat schon ${MAX_CATEGORIES} Kategorien`);
+    category = { id: uuid(), name: wanted };
+    categories = [...categories, category];
+  }
+  const snippet = { id: uuid(), title, code, info: (args.info || '').trim(), category: category?.id || '' };
+  const patch = { snippets: [...snippets, snippet], snippet_categories: categories, show_snippets: true, updated_at: now.toISOString() };
+  if (!(await db.patchProject(row, patch))) throw new ToolError('Das Projekt wurde gerade geändert. Bitte nochmals versuchen.');
+  return { added: true, project: project.name, title, category: category?.name };
 }
