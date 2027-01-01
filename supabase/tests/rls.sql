@@ -83,6 +83,8 @@ end $$;
 -- Check-Constraints
 select pg_temp.expect_fail($q$insert into public.projects (id, name, snippets) values (gen_random_uuid(), 'x', '{"code":"x"}')$q$, 'projects.snippets muss eine Liste sein');
 select pg_temp.expect_fail($q$insert into public.projects (id, name, snippets) values (gen_random_uuid(), 'x', (select jsonb_agg(n) from generate_series(1, 51) n))$q$, 'höchstens 50 Snippets');
+select pg_temp.expect_fail($q$insert into public.projects (id, name, snippet_categories) values (gen_random_uuid(), 'x', '{}')$q$, 'projects.snippet_categories muss eine Liste sein');
+select pg_temp.expect_fail($q$insert into public.projects (id, name, snippet_categories) values (gen_random_uuid(), 'x', (select jsonb_agg(n) from generate_series(1, 31) n))$q$, 'höchstens 30 Kategorien');
 select pg_temp.expect_fail($q$insert into public.items (id, title, links) values (gen_random_uuid(), 'x', '{"url":"x"}')$q$, 'items.links muss eine Liste sein');
 select pg_temp.expect_fail($q$insert into public.items (id, title, kind, done) values (gen_random_uuid(), 'x', 'note', true)$q$, 'Notiz darf nicht erledigt sein');
 select pg_temp.expect_fail($q$insert into public.projects (id, name, github_repo) values (gen_random_uuid(), 'x', 'https://evil')$q$, 'github_repo Format');

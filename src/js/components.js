@@ -339,10 +339,10 @@ export { esc };
 // Ohne paint wird die Seite neu gezeichnet und der Fokus zurück auf den Schalter gesetzt.
 export const prsShown = () => getPref('hub:prs', ['on', 'off'], 'on') === 'on';
 export function prSwitch(ctx, paint = null) {
-  const toggle = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: prsShown() || null,
+  const toggle = h('input', { type: 'checkbox', role: 'switch', class: 'switch pr-switch', checked: prsShown() || null,
     onchange: () => {
       setPref('hub:prs', toggle.checked ? 'on' : 'off');
-      if (paint) paint(toggle.checked); else { ctx.rerender(); document.querySelector('input.switch')?.focus(); }
+      if (paint) paint(toggle.checked); else { ctx.rerender(); document.querySelector('input.pr-switch')?.focus(); }
     },
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); toggle.click(); } } });
   return h('label', { class: 'switch-label' }, h('span', null, 'PRs anzeigen'), toggle);

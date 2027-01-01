@@ -55,7 +55,7 @@ export function createState({ sync, store, api }) {
   const actions = {
     async createProject(fields) {
       const id = uuid();
-      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', icon: 'folder', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, show_links: true, show_progress: true, show_timeline: false, timeline_subgoals: true, show_snippets: false, snippets: [], is_favorite: false, is_secret: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
+      return sync.mutate('projects', { id, name: 'Neues Projekt', description: '', icon: 'folder', color: S.projects.length % 12, status: 'active', links: [], llm_optout: false, show_links: true, show_progress: true, show_timeline: false, timeline_subgoals: true, show_snippets: false, snippets: [], snippet_categories: [], is_favorite: false, is_secret: false, github_repo: null, pc_folder: null, ...fields, sort_key: lastKey(S.projects) });
     },
     updateProject: (id, patch) => sync.mutate('projects', { id, ...patch }),
     async deleteProject(id) {
