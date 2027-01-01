@@ -173,3 +173,24 @@ test('Schlüssel aus der App passt zum Format und Hash des Servers', async () =>
   assert.match(m.newToken(new Uint8Array(32).fill(255)), TOKEN_RE);
   assert.equal(await m.hashToken(t), await sha256Hex(t));
 });
+
+test('Code-Snippet: anlegen mit Kategorie, nichts doppelt, keine Keys, nicht in gesperrte Projekte', async () => {
+  await setup(); const p = db.projects[0];
+  const first = await call('add_code_snippet', { project: 'Hub', title: ' Deploy ', code: '\r\n  supabase functions deploy mcp\r\n\n', info: 'Nach dem Merge', category: 'Deployment' });
+  assert.deepEqual([first.error, first.out.added, first.out.category], [null, true, 'Deployment']);
+  assert.equal(p.show_snippets, true);
+  assert.deepEqual([p.snippets[0].title, p.snippets[0].code, p.snippets[0].category], ['Deploy', '  supabase functions deploy mcp', p.snippet_categories[0].id]);
+  assert.equal((await call('add_code_snippet', { project: 'Hub', title: 'deploy', code: 'anders' })).out.added, false);
+  assert.equal((await call('add_code_snippet', { project: 'Hub', title: 'anders', code: '  supabase functions deploy mcp' })).out.added, false);
+  await call('add_code_snippet', { project: 'Hub', title: 'Pull', code: 'git pull', category: 'deployment' });
+  await call('add_code_snippet', { project: 'Hub', title: 'Status', code: 'git status' });
+  assert.deepEqual([p.snippet_categories.length, p.snippets.length, p.snippets[1].category === p.snippets[0].category, p.snippets[2].category], [1, 3, true, '']);
+  const seen = (await call('get_project', { project: 'Hub' })).out;
+  assert.deepEqual([seen.code_snippet_categories, seen.code_snippets[0]], [['Deployment'], { title: 'Deploy', category: 'Deployment' }]);
+  // Fake-Schlüssel erst zur Laufzeit zusammensetzen, damit der Secret-Check der CI nicht anschlägt
+  for (const secret of [`sk-ant-${'a'.repeat(30)}`, `ghp_${'b'.repeat(36)}`, ['sb', 'secret', 'c'.repeat(20)].join('_'), TOKEN]) assert.match((await call('add_code_snippet', { project: 'Hub', title: 'x', code: `export K=${secret}` })).error, /Platzhalter/);
+  for (const project of ['Tresor', 'Mandat', 'Alt', pid(6)]) assert.match((await call('add_code_snippet', { project, title: 'x', code: 'x' })).error, /nicht gefunden/);
+  assert.equal(p.snippets.length, 3);
+  p.snippets = Array.from({ length: 50 }, (_, n) => ({ id: String(n), title: `t${n}`, code: `c${n}` }));
+  assert.match((await call('add_code_snippet', { project: 'Hub', title: 'zu viel', code: 'z' })).error, /50 Snippets/);
+});

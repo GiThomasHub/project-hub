@@ -47,7 +47,7 @@ export async function connectorCard(ctx, rerender) {
     } catch (err) { toast(err.message, 'error'); } finally { btn.disabled = false; }
   };
   return h('div', { class: 'card connector' }, h('h3', null, 'Hub-Connector für Claude'),
-    h('p', { class: 'muted small' }, 'Claude kann in jedem Chat Projekte und Todos lesen und neue Todos, Notizen und Projekt-Links anlegen, aber nichts löschen oder abhaken. Geheime, für KI gesperrte und archivierte Projekte bleiben unsichtbar. Private Einträge ohne Projekt sind sichtbar. Gelesene Inhalte gehen an Anthropic (USA).'),
+    h('p', { class: 'muted small' }, 'Claude kann in jedem Chat Projekte und Todos lesen und neue Todos, Notizen, Projekt-Links und Code-Snippets anlegen, aber nichts löschen oder abhaken. Geheime, für KI gesperrte und archivierte Projekte bleiben unsichtbar. Private Einträge ohne Projekt sind sichtbar. Gelesene Inhalte gehen an Anthropic (USA).'),
     tokens.length ? h('ul', { class: 'list' }, tokens.map((t) => h('li', { class: 'item' },
       h('div', { class: 'grow' }, t.name, h('div', { class: 'muted small' }, `Erstellt ${formatDate(t.created_at)} · ${t.last_used_at ? `zuletzt benutzt ${formatDate(t.last_used_at)}` : 'noch nie benutzt'}`)),
       h('button', { onclick: async () => {
