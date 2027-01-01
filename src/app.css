@@ -282,12 +282,25 @@ a.badge:hover { border-color: var(--accent); }
 .show-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
 .show-toggle input, .card-head .check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
 .card-head .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-/* Code-Snippets: Beschreibung, darunter ein dunkler Kasten (hell und dunkel gleich); lange Zeilen brechen um (kopiert wird das Original) */
-.snippets, .snippet { min-width: 0; }
-.snippet { margin: 14px 0; }
-.snippet-desc { display: flex; align-items: center; gap: 2px; margin-bottom: 4px; }
-.snippet-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Code-Snippets: Kategorien und Beschreibungen klappen auf; der Code steht im dunklen Kasten (hell und dunkel gleich),
+   lange Zeilen brechen um (kopiert wird das Original) */
+.snippets, .snippet, .snippet-cat { min-width: 0; }
+.snippet-cat { margin: 8px 0; }
+.snippet-cat-body { padding-left: 12px; }
+.snippet-cat-body[hidden], .snippet-body[hidden], .snippet-actions[hidden] { display: none; }
+.cat-toggle { font-weight: 600; }
+.snippet { margin: 6px 0; }
+.snippet-desc { display: flex; align-items: center; gap: 2px; }
+.snippet-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.toggle.snippet-toggle { flex: 1; width: auto; min-width: 0; border-color: transparent; background: transparent; padding-inline: 4px; }
+.snippet-title { min-width: 0; overflow-wrap: anywhere; }
+.snippet-title.untitled { color: var(--muted); font: .85rem ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.snippet-body { margin: 4px 0 10px; }
 .snippet-info { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: .88rem; }
+.cat-manager { margin: 10px 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.cat-manager ul { list-style: none; margin: 8px 0; padding: 0; }
+.cat-manager li { display: flex; align-items: center; gap: 2px; margin: 4px 0; }
+.cat-manager li input { flex: 1; min-width: 0; }
 .snippet-box { min-width: 0; border: 1px solid #333; border-radius: 16px; background: #1f1f1f; color: #f2f2f2; }
 .snippet-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 0 16px; }
 .snippet-lang { color: #a3a3a3; font: .85rem ui-monospace, "Cascadia Mono", Consolas, monospace; }

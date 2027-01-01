@@ -406,11 +406,9 @@ def main():
             page.locator('.show-row label:has-text("Code-Snippets") input').check(); page.wait_for_selector('.card.snippets')
             ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
             code = 'git switch main && git pull\n  supabase functions deploy github-sync'
-            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form input', 'Deploy'); page.fill('.snippet-form textarea.mono', code + '\n\n'); page.fill('.snippet-form textarea.snippet-note', 'Nach jedem Merge in supabase/functions/')
+            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form .snippet-name', 'Deploy'); page.fill('.snippet-form textarea.mono', code + '\n\n'); page.fill('.snippet-form textarea.snippet-note', 'Nach jedem Merge in supabase/functions/')
             page.click('.snippet-form button:has-text("Speichern")')
-            try: page.wait_for_selector('.snippet pre', timeout=8000)
-            except Exception:
-                print('DBG', page.evaluate("[...document.querySelectorAll('.snippets input, .snippets textarea')].map(e=>e.tagName+':'+JSON.stringify(e.value))"), page.evaluate("[...document.querySelectorAll('.toast')].map(e=>e.textContent)"), page.evaluate("document.querySelector('.snippets')?.innerText"), [r.get('snippets') for r in tables['projects'].values()], flush=True); raise
+            page.wait_for_selector('.snippet pre')
             page.click('button[aria-label="Kopieren: Deploy"]'); page.wait_for_selector('.toast:has-text("Kopiert")')
             assert page.evaluate('navigator.clipboard.readText()') == code
             # Beschreibung steht über dem Kasten, im Kasten Beschriftung, Kopieren und Code; Erklärung hinter ⓘ
@@ -419,16 +417,43 @@ def main():
             assert not note.is_visible(); info.click(); assert note.is_visible() and info.get_attribute('aria-expanded') == 'true'
             page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form textarea.mono', '<img src=x onerror=alert(1)>')
             page.click('.snippet-form button:has-text("Speichern")')
-            try: page.wait_for_selector('.snippet >> nth=1', timeout=8000)
-            except Exception:
-                print('DBG', page.evaluate("[...document.querySelectorAll('.snippets input, .snippets textarea')].map(e=>e.tagName+':'+JSON.stringify(e.value))"), page.evaluate("[...document.querySelectorAll('.toast')].map(e=>e.textContent)"), page.evaluate("document.querySelector('.snippets')?.innerText"), [r.get('snippets') for r in tables['projects'].values()], flush=True); raise
+            page.wait_for_selector('.snippet >> nth=1')
             assert page.locator('.snippets img').count() == 0, 'Code wird als Text gezeigt'
-            page.click('button[aria-label="Bearbeiten: Deploy"]'); page.fill('.snippet-form input', 'Deploy Sync')
+            page.click('button[aria-label="Bearbeiten: Deploy"]'); page.fill('.snippet-form .snippet-name', 'Deploy Sync')
             page.click('.snippet-form button:has-text("Speichern")'); page.wait_for_selector('.snippet-title:text-is("Deploy Sync")')
             page.wait_for_timeout(600); page.emulate_media(color_scheme='dark'); page.locator('.card.snippets').screenshot(path='/tmp/ph-snippets.png'); page.emulate_media(color_scheme='light')
+            # Das zweite Snippet hat keine Beschreibung: zugeklappt steht die erste Codezeile da
+            assert page.locator('.snippet-title.untitled').inner_text() == '<img src=x onerror=alert(1)>'
             page.click('button[aria-label="Löschen: Snippet"]'); page.click('.modal button.danger'); page.wait_for_selector('.snippet >> nth=1', state='detached')
             page.wait_for_timeout(400)
-            saved = [r for r in tables['projects'].values()][0]['snippets']
+            # Kategorien: anlegen, sortieren, zuordnen, zuklappen, alle einblenden
+            page.click('.snippets button:text-is("Kategorien")')
+            for name in ['Allgemein', 'Initialisierung']:
+                page.fill('.cat-new', name); page.press('.cat-new', 'Enter')
+            page.click('button[aria-label="Nach oben: Initialisierung"]')
+            page.click('.cat-manager button:has-text("Speichern")'); page.wait_for_selector('.cat-toggle >> nth=2')
+            names = lambda: [t.split(' (')[0] for t in page.locator('.cat-toggle').all_inner_texts()]
+            assert names() == ['Initialisierung', 'Allgemein', 'Ohne Kategorie'], names()
+            rest = page.locator('.cat-toggle:has-text("Ohne Kategorie")')
+            if rest.get_attribute('aria-expanded') == 'false': rest.click()
+            if not page.locator('button[aria-label="Bearbeiten: Deploy Sync"]').is_visible(): page.click('.snippet-toggle:has-text("Deploy Sync")')
+            page.click('button[aria-label="Bearbeiten: Deploy Sync"]'); page.select_option('.snippet-form select', label='Allgemein')
+            page.click('.snippet-form button:has-text("Speichern")'); page.wait_for_selector('.cat-toggle:has-text("Allgemein (1)")')
+            page.click('button:has-text("+ Snippet")'); page.select_option('.snippet-form select', '+new'); page.fill('.snippet-newcat', 'Datenbank')
+            page.fill('.snippet-form textarea.mono', 'select 1;'); page.click('.snippet-form button:has-text("Speichern")')
+            page.wait_for_selector('.cat-toggle:has-text("Datenbank (1)")')
+            switch = page.locator('input.snippet-all')
+            switch.check(); assert page.locator('.snippet pre:visible').count() == 2
+            switch.uncheck(); assert page.locator('.snippet pre:visible').count() == 0 and page.locator('.snippet-toggle:visible').count() == 0
+            page.click('.cat-toggle:has-text("Allgemein")')
+            assert page.locator('.snippet-toggle:visible').count() == 1 and page.locator('.snippet pre:visible').count() == 0, 'Snippets sind zugeklappt'
+            assert not page.locator('button[aria-label="Bearbeiten: Deploy Sync"]').is_visible()
+            page.click('.snippet-toggle:has-text("Deploy Sync")'); assert page.locator('.snippet pre:visible').count() == 1
+            page.wait_for_timeout(600); page.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-cats.png')
+            page.wait_for_timeout(400)
+            project = [r for r in tables['projects'].values()][0]
+            assert [c['name'] for c in project['snippet_categories']] == ['Initialisierung', 'Allgemein', 'Datenbank'], project['snippet_categories']
+            saved = [s for s in project['snippets'] if s['title']]
             assert [(s['title'], s['code']) for s in saved] == [('Deploy Sync', code)], saved
             page.click('button[title="Projekt-Einstellungen"]')
             page.locator('.modal label:has-text("Geheimes Projekt") input').check()
@@ -649,11 +674,11 @@ def main():
             pr = lambda: page.locator('main .item:has-text("PR app#7")').count()
             alpha = [k for k, v in tables['projects'].items() if v['name'] == 'Alpha'][0]
             page.evaluate("location.hash = '#/overview'"); page.click('main [role=tab]:has-text("Todos")'); page.wait_for_timeout(600)
-            assert pr() == 1; page.locator('main .switch').click(); assert pr() == 0 and page.locator('main .switch').evaluate('e => e === document.activeElement')
+            assert pr() == 1; page.locator('main .pr-switch').click(); assert pr() == 0 and page.locator('main .pr-switch').evaluate('e => e === document.activeElement')
             for route in ('#/planner', f'#/project/{alpha}', '#/hub'):
-                page.evaluate(f"location.hash = '{route}'"); page.wait_for_selector('main .switch'); page.wait_for_timeout(300)
-                assert pr() == 0 and not page.locator('main .switch').is_checked(), route
-            page.evaluate("location.hash = '#/planner'"); page.wait_for_selector('.daycol.today'); page.locator('main .switch').click(); assert pr() == 1
+                page.evaluate(f"location.hash = '{route}'"); page.wait_for_selector('main .pr-switch'); page.wait_for_timeout(300)
+                assert pr() == 0 and not page.locator('main .pr-switch').is_checked(), route
+            page.evaluate("location.hash = '#/planner'"); page.wait_for_selector('.daycol.today'); page.locator('main .pr-switch').click(); assert pr() == 1
             assert page.locator('.daycol.today').evaluate("e => getComputedStyle(e).boxShadow") == 'none'
             # Mobil-Layout
             page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(200)
@@ -722,7 +747,7 @@ def main():
             import copy
             base = list(tables['projects'].values())[0]; pid = '00000000-0000-4000-8000-00000000f001'
             tables['projects'][pid] = {**copy.deepcopy(base), 'id': pid, 'name': 'Ein sehr langes Projekt mit Wort' + 'x' * 60, 'progress_note': 'Notiz ohne Umbruch ' + 'y' * 120 + ' und noch mehr Text danach', 'sort_key': 'zz',
-                                     'show_snippets': True, 'snippets': [{'id': 's1', 'title': 'Edge Function nach dem Merge deployen', 'code': 'git switch main && git pull\nsupabase functions deploy github-sync', 'info': 'Nur nötig, wenn sich etwas unter supabase/functions/ geändert hat.'},
+                                     'show_snippets': True, 'snippet_categories': [{'id': 'c1', 'name': 'Deployment'}], 'snippets': [{'id': 's1', 'category': 'c1', 'title': 'Edge Function nach dem Merge deployen', 'code': 'git switch main && git pull\nsupabase functions deploy github-sync', 'info': 'Nur nötig, wenn sich etwas unter supabase/functions/ geändert hat.'},
                                                                     {'id': 's2', 'title': 'Lang ' + 't' * 80, 'code': 'echo ' + 'q' * 200}]}
             td = copy.deepcopy([r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0])
             tables['items']['00000000-0000-4000-8000-00000000f002'] = {**td, 'id': '00000000-0000-4000-8000-00000000f002', 'project_id': pid, 'title': 'Lang ' + 'z' * 90, 'done': False}
@@ -757,10 +782,16 @@ def main():
             assert all(x in grid for x in ('Workflows', 'Deploy (GitHub Pages)', 'main geschützt (Ruleset mit PR-Pflicht)', 'Keine hohen Dependabot-Alerts')), grid
             assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
             row.screenshot(path='/tmp/ph-gh-live.png'); row.locator('summary').tap()
-            m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.snippet pre')
+            m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.cat-toggle >> nth=1')
+            assert m.locator('.snippet-toggle:visible').count() == 0, 'Kategorien anfangs zugeklappt'
+            assert m.locator('.snippet pre:visible').count() == 0, 'am Handy anfangs zugeklappt'
+            m.locator('input.snippet-all').tap(); m.wait_for_selector('.snippet pre >> nth=0')
             m.wait_for_timeout(1500); assert m.evaluate('window.innerWidth') == 320, ('Projektseite ist breiter als das Handy', m.evaluate('window.innerWidth'))
             bb = m.locator('button[aria-label^="Kopieren:"]').first.bounding_box(); assert bb['x'] + bb['width'] <= 320, ('Kopieren nicht sichtbar', bb)
             m.wait_for_timeout(2000); m.locator('button[aria-label^="Erklärung:"]').tap(); m.locator('.card.snippets').scroll_into_view_if_needed(); m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-mobile.png')
+            m.locator('.snippets button:text-is("Kategorien")').tap(); m.locator('.cat-new').fill('Eine sehr lange Kategorie ' + 'k' * 30); m.locator('.cat-manager button:text-is("Hinzufügen")').tap(); m.wait_for_timeout(300)
+            assert m.evaluate('window.innerWidth') == 320, 'Kategorien passen aufs Handy'
+            m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-manage.png'); m.locator('.cat-manager button:has-text("Abbrechen")').tap()
             m.locator('button:has-text("+ Snippet")').tap(); m.wait_for_selector('.snippet-form textarea.mono'); m.wait_for_timeout(300)
             assert m.evaluate('window.innerWidth') == 320, 'Formular passt aufs Handy'
             m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-form.png'); m.locator('.snippet-form button:has-text("Abbrechen")').tap()
