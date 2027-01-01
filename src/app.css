@@ -76,6 +76,7 @@ h1 { font-size: 1.35rem; margin: 0 0 .6rem; } h2 { font-size: 1.1rem; margin: 1.
 /* Jede Seite ist eine vertikale Reihe eigenständiger Blöcke mit konsistentem Abstand (statt einzelner Margins) */
 .view { display: flex; flex-direction: column; gap: 14px; }
 .view > h1, .view > h2, .view > h3 { margin: 0; }
+.view h1 { min-width: 0; overflow-wrap: anywhere; } .view .row:has(> h1) { min-width: 0; } /* langer Projektname verbreitert das Handy nicht */
 .footer { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; align-items: center; padding: 16px 0 22px; color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); }
 .footer a { color: var(--muted); }
 .sync { white-space: nowrap; }
@@ -187,6 +188,7 @@ textarea.title-input { min-height: 42px; max-height: 40vh; resize: none; overflo
 
 /* Markdown */
 .md p { margin: .3rem 0; } .md ul, .md ol { margin: .3rem 0; padding-left: 1.3rem; } .md blockquote { margin: .3rem 0; padding-left: .8rem; border-left: 3px solid var(--line); color: var(--muted); }
+.md { overflow-wrap: anywhere; min-width: 0; } /* lange Wörter und Adressen verbreitern das Handy nicht */
 .md code { background: var(--bg); padding: 1px 4px; border-radius: 4px; } .md .md-check { list-style: none; padding-left: .2rem; }
 .proposal { border-left: 3px solid var(--accent); padding-left: 10px; margin: 8px 0; }
 .link-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; color: inherit; } .link-badge:hover { border-color: var(--accent); }
@@ -280,6 +282,18 @@ a.badge:hover { border-color: var(--accent); }
 .show-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
 .show-toggle input, .card-head .check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
 .card-head .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+/* Code-Snippets: Beschreibung, darunter ein dunkler Kasten (hell und dunkel gleich); lange Zeilen brechen um (kopiert wird das Original) */
+.snippets, .snippet { min-width: 0; }
+.snippet { margin: 14px 0; }
+.snippet-desc { display: flex; align-items: center; gap: 2px; margin-bottom: 4px; }
+.snippet-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snippet-info { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: .88rem; }
+.snippet-box { min-width: 0; border: 1px solid #333; border-radius: 16px; background: #1f1f1f; color: #f2f2f2; }
+.snippet-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 0 16px; }
+.snippet-lang { color: #a3a3a3; font: .85rem ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.snippet-bar .icon-btn, .snippet-bar .icon-btn:hover { color: #d4d4d4; }
+.snippet pre { margin: 0; padding: 4px 16px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: .88rem/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 4; }
+.snippet-form { margin: 8px 0; }
 button.link { background: none; border: 0; padding: 0; min-height: 0; color: var(--accent); text-align: left; }
 
 /* Timeline: senkrechte Linie, Punkt je Ziel (gefüllt = erledigt), Subziele eingerückt */

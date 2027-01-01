@@ -4,6 +4,7 @@ import { withoutPrs } from '../hub.js';
 import { iconEl } from '../icons.js';
 import { llmPanel } from './llm.js';
 import { timelineCard } from './timeline.js';
+import { snippetsCard } from './snippets.js';
 import { rememberProject } from '../hub.js';
 import { projectMailText, sendByEmail } from '../mail.js';
 import { evalGrid } from '../repogrid.js';
@@ -82,11 +83,12 @@ export function renderProject(root, ctx, id) {
 
   // Elemente oberhalb der Tabs direkt unter dem Titel ein-/ausblenden (je Projekt gespeichert)
   const shown = h('div', { class: 'show-row', role: 'group', 'aria-label': 'Anzeigen' }, h('span', { class: 'muted small' }, 'Anzeigen:'),
-    [['show_links', 'Links', p.show_links !== false], ['show_progress', 'Aktueller Stand', p.show_progress !== false], ['show_timeline', 'Timeline', p.show_timeline === true]].map(([field, label, on]) =>
+    [['show_links', 'Links', p.show_links !== false], ['show_progress', 'Aktueller Stand', p.show_progress !== false], ['show_timeline', 'Timeline', p.show_timeline === true], ['show_snippets', 'Code-Snippets', p.show_snippets === true]].map(([field, label, on]) =>
       h('label', { class: 'show-toggle' }, h('input', { type: 'checkbox', checked: on || null, 'aria-label': `${label} anzeigen`, onchange: async (e) => { await app.actions.updateProject(p.id, { [field]: e.target.checked }); await app.reload(); } }), label)));
 
   mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head, shown,
     p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f), p.show_timeline === true && timelineCard(ctx, p),
+    p.show_snippets === true && snippetsCard(ctx, p),
     tabList({ label: 'Projektbereiche', items: tabItems, active: tab, onSelect: (k) => { f[id] = k; ctx.rerender(); } }),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
@@ -257,7 +259,7 @@ function projectSettings(ctx, p) {
       symbol.el,
       h('label', { class: 'row' }, optout, 'KI für dieses Projekt sperren (nichts wird an Anthropic gesendet)'),
       h('h3', null, 'Anzeige'),
-      h('p', { class: 'muted small' }, 'Links, Aktueller Stand und Timeline blendest du direkt unter dem Projekttitel ein und aus.'),
+      h('p', { class: 'muted small' }, 'Links, Aktueller Stand, Timeline und Code-Snippets blendest du direkt unter dem Projekttitel ein und aus.'),
       h('label', { class: 'row' }, secret, 'Geheimes Projekt: Todos und Notizen nur hier im Projekt zeigen, nicht in Übersicht und Planung'),
       h('div', { class: 'row between' }, h('div', { class: 'row' },
         // Archivieren behält alles (Projekt verschwindet nur aus Liste, Übersicht und Planung); Löschen ist endgültig

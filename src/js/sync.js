@@ -47,7 +47,6 @@ export function createSync({ store, api, onChange = () => {}, onStatus = () => {
 
   // Scheitert eine Tabelle dauerhaft, werden die übrigen trotzdem geladen.
   async function pull() {
-    const pending = new Map((await store.outboxAll()).map((e) => [`${e.table}:${e.id}`, e.row]));
     let failed = null;
     for (const table of TABLES) {
       let cursor = (await store.metaGet(`cursor:${table}`)) || null;
@@ -59,6 +58,8 @@ export function createSync({ store, api, onChange = () => {}, onStatus = () => {
           break;
         }
         const rows = res.rows;
+        // Erst nach der Antwort lesen: was während des Ladens gespeichert wurde, darf nicht überschrieben werden
+        const pending = new Map((await store.outboxAll()).map((e) => [`${e.table}:${e.id}`, e.row]));
         const merged = [];
         for (const r of rows) {
           const local = pending.get(`${table}:${r.id}`);

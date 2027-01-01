@@ -171,3 +171,27 @@ test('409 (Fremdschlüssel) wird wiederholt, nicht sofort verworfen', async () =
   s.setReject(null); await d.sync.sync();
   assert.equal(await d.sync.pendingCount(), 0);
 });
+
+test('Speichern während des Ladens: der ältere Serverstand überschreibt die neue Eingabe nicht', async () => {
+  const s = fakeServer(); const d = device(s);
+  await d.sync.mutate('projects', { id: ID1, name: 'alt' });
+  await d.sync.sync();
+  await new Promise((r) => setTimeout(r, 5)); // eigener Zeitstempel für die zweite Änderung
+  const pull = s.api.pull;
+  let during = null;
+  s.api.pull = async (table, cursor, limit) => {
+    const res = await pull(table, cursor, limit);
+    if (table === 'projects' && !during) {
+      during = d.sync.mutate('projects', { id: ID1, name: 'neu' }); // Antwort ist unterwegs, noch mit dem alten Stand
+      await during;
+      assert.equal((await d.store.get('projects', ID1)).name, 'neu');
+    }
+    return res;
+  };
+  const seen = [];
+  const put = d.store.bulkPut;
+  d.store.bulkPut = async (table, rows) => { seen.push(...rows.map((r) => r.name)); return put.call(d.store, table, rows); };
+  await d.sync.sync();
+  assert.equal(seen[0] === 'alt', false, 'alter Stand darf nicht über die neue Eingabe geschrieben werden');
+  assert.equal((await d.store.get('projects', ID1)).name, 'neu');
+});
