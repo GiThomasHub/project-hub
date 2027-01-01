@@ -17,6 +17,9 @@ import { isRepoName } from '../validate.js';
 import { repoCache, ensureRepos } from '../repos.js';
 import { repoFlags, repoMeta, gridContent } from './github.js';
 
+// Untere Tab-Reihe, die unter «Inhalte» liegt
+const CONTENT_TABS = ['todos', 'notes', 'files', 'ai'];
+
 export function renderProject(root, ctx, id) {
   const { app, api } = ctx;
   const p = app.projectById(id);
@@ -24,6 +27,8 @@ export function renderProject(root, ctx, id) {
   rememberProject(id); // für «Zuletzt geöffnet» im Hub
   const f = ctx.filters.project ||= {};
   const tab = f[id] || 'todos';
+  const main = CONTENT_TABS.includes(tab) ? 'content' : tab;
+  if (main === 'content') f[`sub:${id}`] = tab; // «Inhalte» öffnet wieder den zuletzt benutzten Untertab
   const tf = (f[`tag:${id}`] ||= { tag: null });
   const gf = (f[`group:${id}`] ||= { group: 'all' });
   const sf = (f[`sort:${id}`] ||= { on: false });
@@ -77,19 +82,23 @@ export function renderProject(root, ctx, id) {
       h('div', { class: 'card dropzone', dataset: { zone: 'open' } }, notes.length ? h('ul', { class: 'list' }, notes.map((n) => itemRow(ctx, n, { handle: dragOn('note') }))) : h('p', { class: 'empty' }, 'Keine Notizen. Mit dem + unten erfassen (Text /notiz).'))];
   } else if (tab === 'files') {
     content = [attachmentsBlock(ctx, { project_id: id })];
-  } else {
+  } else if (tab === 'ai') {
     content = [llmPanel(ctx, p)];
+  } else if (tab === 'links') {
+    content = [linksCard(ctx, p)];
+  } else if (tab === 'progress') {
+    content = [progressCard(ctx, p, f)];
+  } else if (tab === 'timeline') {
+    content = [timelineCard(ctx, p)];
+  } else {
+    content = [snippetsCard(ctx, p)];
   }
 
-  // Elemente oberhalb der Tabs direkt unter dem Titel ein-/ausblenden (je Projekt gespeichert)
-  const shown = h('div', { class: 'show-row', role: 'group', 'aria-label': 'Anzeigen' }, h('span', { class: 'muted small' }, 'Anzeigen:'),
-    [['show_links', 'Links', p.show_links !== false], ['show_progress', 'Aktueller Stand', p.show_progress !== false], ['show_timeline', 'Timeline', p.show_timeline === true], ['show_snippets', 'Code-Snippets', p.show_snippets === true]].map(([field, label, on]) =>
-      h('label', { class: 'show-toggle' }, h('input', { type: 'checkbox', checked: on || null, 'aria-label': `${label} anzeigen`, onchange: async (e) => { await app.actions.updateProject(p.id, { [field]: e.target.checked }); await app.reload(); } }), label)));
-
-  mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head, shown,
-    p.description && h('div', { class: 'card' }, mdBox(p.description)), p.show_links !== false && linksCard(ctx, p), p.show_progress !== false && progressCard(ctx, p, f), p.show_timeline === true && timelineCard(ctx, p),
-    p.show_snippets === true && snippetsCard(ctx, p),
-    tabList({ label: 'Projektbereiche', items: tabItems, active: tab, onSelect: (k) => { f[id] = k; ctx.rerender(); } }),
+  const mainTabs = [['content', 'Inhalte'], ['links', 'Links'], ['progress', 'Stand'], ['timeline', 'Timeline'], ['code', 'Code']];
+  mount(root, h('p', null, h('a', { href: '#/projects' }, '← Projekte')), head,
+    p.description && h('div', { class: 'card' }, mdBox(p.description)),
+    tabList({ label: 'Projektbereiche', items: mainTabs, active: main, onSelect: (k) => { f[id] = k === 'content' ? f[`sub:${id}`] || 'todos' : k; ctx.rerender(); } }),
+    main === 'content' && tabList({ label: 'Inhalte', items: tabItems, active: tab, sub: true, onSelect: (k) => { f[id] = k; ctx.rerender(); } }),
     (tab === 'todos' || tab === 'notes') && groupsBar(ctx, p, groups, gf),
     (tab === 'todos' || tab === 'notes') && tagBar(ctx, tab === 'todos' ? allTodos : allNotes, tf), ...content);
 
@@ -109,7 +118,14 @@ function progressCard(ctx, p, f) {
       h('div', { class: 'card-head' }, h('h3', null, 'Aktueller Stand'),
         h('button', { class: 'icon-btn', title: 'Bearbeiten', 'aria-label': 'Bearbeiten', onclick: () => { st.editing = true; st.draft = p.progress_note || ''; st.focus = true; ctx.rerender(); } }, iconEl('pencil', { size: 16 }))),
       saved
-        ? [mdBox(saved), p.progress_note_at && h('p', { class: 'muted small' }, `Gespeichert am ${formatDate(p.progress_note_at)}`)]
+        ? [mdBox(saved), h('div', { class: 'row between' },
+          h('span', { class: 'muted small' }, p.progress_note_at ? `Gespeichert am ${formatDate(p.progress_note_at)}` : ''),
+          h('button', { type: 'button', onclick: async () => {
+            if (!(await confirmDialog('Aktuellen Stand leeren? Der Text wird gelöscht.', 'Leeren'))) return;
+            st.draft = '';
+            await app.actions.updateProject(p.id, { progress_note: '', progress_note_at: null });
+            await app.reload(); ctx.rerender();
+          } }, 'Leeren'))]
         : h('p', { class: 'muted small' }, 'Noch kein Stand hinterlegt: Wo steht das Projekt, was kommt als Nächstes?'));
   }
   const text = h('textarea', { rows: 6, maxlength: 5000, 'aria-label': 'Aktueller Stand', placeholder: 'Wo steht das Projekt? Was kommt als Nächstes?',
@@ -258,8 +274,6 @@ function projectSettings(ctx, p) {
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field('Status', status)), h('div', { class: 'grow' }, field('Farbe', color))),
       symbol.el,
       h('label', { class: 'row' }, optout, 'KI für dieses Projekt sperren (nichts wird an Anthropic gesendet)'),
-      h('h3', null, 'Anzeige'),
-      h('p', { class: 'muted small' }, 'Links, Aktueller Stand, Timeline und Code-Snippets blendest du direkt unter dem Projekttitel ein und aus.'),
       h('label', { class: 'row' }, secret, 'Geheimes Projekt: Todos und Notizen nur hier im Projekt zeigen, nicht in Übersicht und Planung'),
       h('div', { class: 'row between' }, h('div', { class: 'row' },
         // Archivieren behält alles (Projekt verschwindet nur aus Liste, Übersicht und Planung); Löschen ist endgültig

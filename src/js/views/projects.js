@@ -19,8 +19,8 @@ export function renderProjects(root, ctx) {
   const row = (p) => {
     const todos = openTodos.get(p.id);
     const over = todos.filter((t) => dueBucket(t.due_at) === 'overdue').length;
-    // Stand nur als Zeile, wenn er angezeigt werden soll (nicht bei ausgeblendetem Stand und nicht bei geheimen Projekten)
-    const note = p.show_progress === false || p.is_secret ? null : (p.progress_note || '').trim().split('\n').find((l) => l.trim());
+    // Erste Zeile des Stands, nicht bei geheimen Projekten
+    const note = p.is_secret ? null : (p.progress_note || '').trim().split('\n').find((l) => l.trim());
     return h('li', { class: 'item', dataset: { id: p.id } },
       f.sortMode && h('span', { class: 'handle', title: 'Ziehen zum Sortieren' }, '⠿'),
       projectIcon(p, { size: 20 }),

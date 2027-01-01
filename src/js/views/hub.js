@@ -105,7 +105,7 @@ export function renderHub(root, ctx) {
       more('#/projects', ordered.length > 8 ? `Alle Projekte (${ordered.length})` : 'Zu den Projekten')));
   }
 
-  // Kachel 3: anstehende Ziele aller Projekte (nur Projekte mit eingeblendeter Timeline)
+  // Kachel 3: anstehende Ziele aller Projekte
   if (!hidden.has('goals')) {
     const rows = upcomingGoals(projects, goals, items, now, 6);
     tiles.push(tile('goals', 'Anstehende Ziele',
@@ -114,7 +114,7 @@ export function renderHub(root, ctx) {
           h('div', null, h('span', { class: 'muted small' }, `${formatTarget(r.goal.target_date)} `), h('a', { href: `#/project/${r.project.id}` }, r.goal.title),
             STATUS_LABEL[r.status] && h('span', { class: `badge ${r.status === 'overdue' ? 'overdue' : 'today'}` }, STATUS_LABEL[r.status])),
           h('div', { class: 'muted small' }, r.project.name, r.total > 0 ? ` · ${r.done}/${r.total} Todos` : ''),
-          r.total > 0 && h('progress', { max: String(r.total), value: String(r.done), 'aria-label': 'Fortschritt' }))))) : h('p', { class: 'empty' }, 'Keine Ziele mit Datum. Timeline im Projekt unter dem Titel einblenden.')));
+          r.total > 0 && h('progress', { max: String(r.total), value: String(r.done), 'aria-label': 'Fortschritt' }))))) : h('p', { class: 'empty' }, 'Keine Ziele mit Datum. Im Projekt unter «Timeline» anlegen.')));
   }
 
   // Kachel 5: zuletzt geöffnet (Chips ganz oben)

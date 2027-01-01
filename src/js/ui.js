@@ -104,7 +104,7 @@ export function autoGrow(el) {
 
 // Tabs nach Material 3 (Primary Tabs). items: [[key, Beschriftung], …]; onSelect(key) zeichnet die Ansicht neu.
 // Pfeiltasten/Pos1/Ende wechseln den Tab und behalten den Fokus (die Ansicht wird neu gezeichnet, daher Fokus im Microtask setzen).
-export function tabList({ label, items, active, onSelect }) {
+export function tabList({ label, items, active, onSelect, sub = false }) {
   const i = items.findIndex(([k]) => k === active);
   const onKey = (e) => {
     let n = null;
@@ -114,6 +114,6 @@ export function tabList({ label, items, active, onSelect }) {
     e.preventDefault(); onSelect(items[n][0]);
     queueMicrotask(() => document.querySelector(`.tabs.m3[aria-label="${label}"] [role="tab"][aria-selected="true"]`)?.focus());
   };
-  return h('div', { class: 'tabs m3', role: 'tablist', 'aria-label': label, onkeydown: onKey },
+  return h('div', { class: `tabs m3${sub ? ' sub' : ''}`, role: 'tablist', 'aria-label': label, onkeydown: onKey },
     items.map(([k, text]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(active === k), tabindex: active === k ? '0' : '-1', class: `tab${active === k ? ' active' : ''}`, onclick: () => onSelect(k) }, h('span', { class: 'tab-label' }, text))));
 }

@@ -19,14 +19,14 @@ test('geheime und archivierte Projekte fallen heraus', () => {
   assert.deepEqual(statusNotes([{ id: 's', is_secret: true, progress_note: 'x' }], now), []);
 });
 
-test('Ziele: nur Projekte mit eingeblendeter Timeline, ohne erledigte, nach Datum, mit Fortschritt', () => {
+test('Ziele: aller Projekte (auch mit früher ausgeblendeter Timeline), ohne erledigte, nach Datum, mit Fortschritt', () => {
   const ps = [{ id: 'p1', show_timeline: true }, { id: 'p2', show_timeline: false }];
   const g = (id, project_id, target_date, extra = {}) => ({ id, project_id, target_date, parent_id: null, done: false, sort_key: id, ...extra });
   const goals = [g('b', 'p1', '2027-02-01'), g('a', 'p1', '2027-01-01'), g('x', 'p1', '2026-12-01', { done: true }), g('n', 'p1', null), g('h', 'p2', '2026-12-30')];
   const items = [todo('1', null, { project_id: 'p1', goal_id: 'a', done: true }), todo('2', null, { project_id: 'p1', goal_id: 'a' })];
   const rows = upcomingGoals(ps, goals, items, now);
-  assert.deepEqual(rows.map((r) => r.goal.id), ['a', 'b']);
-  assert.deepEqual([rows[0].done, rows[0].total], [1, 2]);
+  assert.deepEqual(rows.map((r) => r.goal.id), ['h', 'a', 'b']);
+  assert.deepEqual([rows[1].done, rows[1].total], [1, 2]);
   assert.equal(upcomingGoals(ps, goals, items, now, 1).length, 1);
 });
 
@@ -36,7 +36,7 @@ test('Projektkarte: offen, erledigt, überfällig, nächstes Ziel', () => {
   const goals = [{ id: 'g', project_id: 'p', target_date: '2027-01-05', parent_id: null, done: false, sort_key: 'g' }];
   const s = projectSummary(p, items, goals, now);
   assert.deepEqual([s.open, s.done, s.total, s.overdue, s.next.goal.id], [2, 1, 3, 1, 'g']);
-  assert.equal(projectSummary({ id: 'p', show_timeline: false }, items, goals, now).next, null);
+  assert.equal(projectSummary({ id: 'p', show_timeline: false }, items, goals, now).next.goal.id, 'g');
 });
 
 test('Wochenstreifen: sieben Tage ab heute mit Zählung', () => {
@@ -46,10 +46,10 @@ test('Wochenstreifen: sieben Tage ab heute mit Zählung', () => {
   assert.deepEqual(w.map((d) => d.today), [true, false, false, false, false, false, false]);
 });
 
-test('Stand-Notizen: neueste zuerst, Alter in Tagen, ausgeblendete fehlen', () => {
+test('Stand-Notizen: neueste zuerst, Alter in Tagen, leere fehlen', () => {
   const ps = [{ id: 'a', progress_note: '\nzeile', progress_note_at: at(1) }, { id: 'b', progress_note: 'neu', progress_note_at: at(20) }, { id: 'c', progress_note: 'x', show_progress: false }, { id: 'd', progress_note: '  ' }];
   const n = statusNotes(ps, now);
-  assert.deepEqual(n.map((x) => x.project.id), ['b', 'a']);
+  assert.deepEqual(n.map((x) => x.project.id), ['b', 'a', 'c']);
   assert.deepEqual([n[0].days, n[1].days, n[1].line], [1, 20, 'zeile']);
 });
 

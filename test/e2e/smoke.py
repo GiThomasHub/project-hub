@@ -55,6 +55,9 @@ def handle(route, request):
         return route.fulfill(status=200, content_type='application/json', body='{}')
     return route.fulfill(status=404, body='')
 
+def ptab(page, name):  # obere Tab-Reihe der Projektseite
+    page.click(f'.tabs[aria-label="Projektbereiche"] [role=tab]:has-text("{name}")')
+
 def main():
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
@@ -136,9 +139,10 @@ def main():
             assert psb['y'] + psb['height'] <= lstb['y'] + 1 and abs((psb['x'] + psb['width']) - (lstb['x'] + lstb['width'])) < 2, 'rechts oberhalb der Liste'
             first_title = lambda: page.locator('.dropzone .item .title').first.inner_text()
             # Tabs (Material 3): Tablist, ausgewählter Tab mit Indikator, Pfeiltasten wechseln den Tab
-            tl = page.locator('.tabs.m3[role=tablist]'); assert tl.locator('[role=tab]').count() == 4 and tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Checkliste')
+            tl = page.locator('.tabs.m3[aria-label="Inhalte"]'); assert tl.locator('[role=tab]').count() == 4 and tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Checkliste')
             tabs_bb = [t.bounding_box() for t in tl.locator('[role=tab]').all()]; assert max(b['width'] for b in tabs_bb) - min(b['width'] for b in tabs_bb) < 40 or len(tabs_bb) == 4, tabs_bb
-            ind = tl.locator('[role=tab].active .tab-label').evaluate("el => { const s = getComputedStyle(el, '::after'); return [s.height, s.borderTopLeftRadius, s.backgroundColor]; }"); assert ind[0] == '3px' and ind[1] == '3px', ind
+            ind = tl.locator('[role=tab].active .tab-label').evaluate("el => { const s = getComputedStyle(el, '::after'); return [s.height, s.borderTopLeftRadius, s.backgroundColor]; }"); assert ind[0] == '2px', ind  # untere Reihe: dünner Indikator
+            top_ind = page.locator('.tabs[aria-label="Projektbereiche"] [role=tab].active .tab-label').evaluate("el => { const s = getComputedStyle(el, '::after'); return [s.height, s.borderTopLeftRadius]; }"); assert top_ind == ['3px', '3px'], top_ind
             assert tl.locator('[role=tab]:not(.active) .tab-label').first.evaluate("el => getComputedStyle(el, '::after').content") in ('none', 'normal')
             tl.locator('[role=tab][aria-selected=true]').focus(); page.keyboard.press('ArrowRight'); page.wait_for_timeout(100)
             assert tl.locator('[role=tab][aria-selected=true]').inner_text().startswith('Notizen'), tl.locator('[role=tab][aria-selected=true]').inner_text()
@@ -288,9 +292,10 @@ def main():
             assert [r for r in tables['items'].values() if r['title'] == 'Viertes Todo'][0]['group_id'] is None, 'Eintrag muss nach Gruppen-Löschung wieder allgemein sein'
             # GitHub-Verknüpfung entfernen
             page.click('button[title="Projekt-Einstellungen"]'); page.wait_for_selector('.modal')
-            page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
+            page.fill('.modal input[placeholder="owner/repo"]', 'GiThomasHub/demo'); page.click('.modal button:has-text("Speichern")'); ptab(page, 'Links'); page.wait_for_selector('a:has-text("GiThomasHub/demo")')
             page.click('button[aria-label="GitHub-Verknüpfung entfernen"]'); page.wait_for_timeout(300)
             assert page.locator('a:has-text("GiThomasHub/demo")').count() == 0
+            ptab(page, 'Inhalte')
             # Projekte: nicht verschiebbar by default, erst im Sortiermodus (Stift-Icon-Button)
             page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.item:has-text("Alpha")')
             assert page.locator('.handle').count() == 0
@@ -340,6 +345,7 @@ def main():
             page.click('.icon-picker button:has-text("Zuhause")'); page.click('.modal button:has-text("Speichern")'); page.wait_for_selector('.picon[data-icon="home"]')
             assert [r for r in tables['projects'].values()][0]['icon'] == 'home'
             # Aktueller Stand: speichern sperrt das Feld und hält das Datum fest, Bearbeiten öffnet es wieder
+            ptab(page, 'Stand')
             card = page.locator('.card:has(h3:has-text("Aktueller Stand"))')
             assert 'Noch kein Stand' in card.inner_text()
             # Kopfzeile: nur Stift-Symbol (kein Text), Titel und Symbol auf einer Höhe, kein überflüssiger Abstand oben
@@ -363,23 +369,31 @@ def main():
             assert 'Backend fertig' in card.inner_text() and 'verworfen' not in card.inner_text()
             page.click('.nav a[data-href="#/projects"]'); page.wait_for_selector('.note-line')
             assert today in page.locator('.note-line').inner_text() and 'Backend fertig' in page.locator('.note-line').inner_text()
-            # Projekt-Anzeige: Links/Repo/Ordner und Stand ausblenden (bleibt gespeichert), geheimes Projekt
-            page.click('.item a:has-text("Alpha")'); page.wait_for_selector('h3:has-text("Aktueller Stand")')
-            cb, hb2 = page.locator('.card:has(h3:has-text("Aktueller Stand"))').bounding_box(), page.locator('h3:has-text("Aktueller Stand")').bounding_box()
+            # Projektseite: Tabs statt Ein- und Ausblenden
+            page.click('.item a:has-text("Alpha")'); page.wait_for_selector('h1:has-text("Alpha")')
+            top = page.locator('.tabs[aria-label="Projektbereiche"] [role=tab]')
+            assert top.all_inner_texts() == ['Inhalte', 'Links', 'Stand', 'Timeline', 'Code'] and page.locator('.show-row').count() == 0
+            # «Inhalte» merkt sich den Untertab
+            ptab(page, 'Inhalte'); page.click('.tabs [role=tab]:has-text("Notizen")'); ptab(page, 'Links')
+            assert page.locator('.tabs[aria-label="Inhalte"]').count() == 0 and page.locator('button:text-is("+ Link")').count() == 1 and page.locator('input[type=url]').count() == 0
+            ptab(page, 'Inhalte'); assert page.locator('.tabs[aria-label="Inhalte"] [role=tab][aria-selected=true]').inner_text().startswith('Notizen')
+            page.click('.tabs [role=tab]:has-text("Checkliste")')
+            ptab(page, 'Stand'); page.wait_for_selector('h3:has-text("Aktueller Stand")')
+            card = page.locator('.card:has(h3:has-text("Aktueller Stand"))')
+            cb, hb2 = card.bounding_box(), page.locator('h3:has-text("Aktueller Stand")').bounding_box()
             assert hb2['y'] - cb['y'] < 24, ('Abstand oben im Stand-Feld zu gross', cb, hb2)
-            assert page.locator('button:text-is("+ Link")').count() == 1 and page.locator('input[type=url]').count() == 0
-            page.locator('.show-row label:has-text("Aktueller Stand") input').uncheck(); page.wait_for_timeout(300)
-            page.locator('.show-row label:has-text("Links") input').uncheck(); page.wait_for_timeout(300)
-            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('button:text-is("+ Link")').count() == 0
-            page.reload(); page.wait_for_selector('h1:has-text("Alpha")')
-            assert page.locator('h3:has-text("Aktueller Stand")').count() == 0 and page.locator('button:text-is("+ Link")').count() == 0, 'Einstellung bleibt gespeichert'
+            page.emulate_media(color_scheme='dark'); page.screenshot(path='/tmp/ph-tab-stand.png'); page.emulate_media(color_scheme='light')
+            # «Leeren»: Abbrechen behält den Text, Bestätigen löscht ihn samt Datum
+            old = [r for r in tables['projects'].values()][0]['progress_note']
+            card.locator('button:text-is("Leeren")').click(); page.click('.modal button:has-text("Abbrechen")')
+            assert 'Backend fertig' in card.inner_text()
+            card.locator('button:text-is("Leeren")').click(); page.click('.modal button.danger'); page.wait_for_selector('text=Noch kein Stand')
             proj = [r for r in tables['projects'].values()][0]
-            assert proj['show_progress'] is False and proj['show_links'] is False, proj
-            page.locator('.show-row label:has-text("Aktueller Stand") input').check(); page.wait_for_timeout(300)
-            page.locator('.show-row label:has-text("Links") input').check(); page.wait_for_timeout(300)
-            assert page.locator('.timeline').count() == 0, 'Timeline standardmässig ausgeblendet'
-            # Timeline einblenden, Ziel + Subziel anlegen, Todo zuordnen
-            page.locator('.show-row label:has-text("Timeline") input').check(); page.wait_for_selector('.card.timeline')
+            assert proj['progress_note'] == '' and proj['progress_note_at'] is None and card.locator('button:text-is("Leeren")').count() == 0, proj
+            card.locator('button[aria-label="Bearbeiten"]').click(); assert page.locator('textarea[aria-label="Aktueller Stand"]').input_value() == ''
+            page.fill('textarea[aria-label="Aktueller Stand"]', old); page.click('.card button:has-text("Speichern")'); page.wait_for_selector('button:text-is("Leeren")')
+            # Timeline: Ziel + Subziel anlegen, Todo zuordnen
+            ptab(page, 'Timeline'); page.wait_for_selector('.card.timeline')
             page.click('.timeline button:has-text("+ Ziel")')
             page.fill('.modal input[maxlength="200"]', 'Beta'); page.fill('.modal input[type=date]', '2027-01-15')
             page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_selector('.tl-title:has-text("Beta")')
@@ -389,21 +403,18 @@ def main():
             page.locator('.timeline label:has-text("Subziele") input').uncheck(); page.wait_for_timeout(300)
             assert page.locator('.tl-l1').count() == 0 and 'Subziel' in page.locator('.timeline').inner_text()
             page.locator('.timeline label:has-text("Subziele") input').check(); page.wait_for_selector('.tl-l1')
-            page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal')
+            ptab(page, 'Inhalte'); page.locator('.item:has-text("Erstes Todo") .title').click(); page.wait_for_selector('.modal')
             page.select_option('.modal select[aria-label="Ziel"]', label='– Doku'); page.click('.modal button.primary:has-text("Speichern")'); page.wait_for_timeout(400)
             doku = [g for g in tables['project_goals'].values() if g['title'] == 'Doku'][0]
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['goal_id'] == doku['id']
             assert page.locator('.item:has-text("Erstes Todo") .badge:has-text("Doku")').count() == 1
-            assert page.locator('.timeline progress').count() == 2 and '0/1 Todos' in page.locator('.timeline').inner_text()
+            ptab(page, 'Timeline'); assert page.locator('.timeline progress').count() == 2 and '0/1 Todos' in page.locator('.timeline').inner_text()
             page.locator('.tl-item:has-text("Doku") .tl-dot').click(); page.wait_for_timeout(300)
             assert doku['done'] is True or tables['project_goals'][doku['id']]['done'] is True
             page.emulate_media(color_scheme='dark'); page.locator('.card.timeline').screenshot(path='/tmp/ph-timeline.png'); page.emulate_media(color_scheme='light')
             assert len(tables['project_goals']) == 2, tables['project_goals']
-            page.reload(); page.wait_for_selector('.card.timeline')
-            assert page.locator('.show-row label:has-text("Timeline") input').is_checked(), 'Timeline-Anzeige bleibt gespeichert'
-            # Code-Snippets: ausgeblendet, einblenden, anlegen, kopieren, bearbeiten, löschen
-            assert page.locator('.card.snippets').count() == 0, 'Snippets standardmässig ausgeblendet'
-            page.locator('.show-row label:has-text("Code-Snippets") input').check(); page.wait_for_selector('.card.snippets')
+            # Code-Snippets: anlegen, kopieren, bearbeiten, löschen
+            ptab(page, 'Code'); page.wait_for_selector('.card.snippets')
             ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
             code = 'git switch main && git pull\n  supabase functions deploy github-sync'
             page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form .snippet-name', 'Deploy'); page.fill('.snippet-form textarea.mono', code + '\n\n'); page.fill('.snippet-form textarea.snippet-note', 'Nach jedem Merge in supabase/functions/')
@@ -458,7 +469,7 @@ def main():
             page.click('button[title="Projekt-Einstellungen"]')
             page.locator('.modal label:has-text("Geheimes Projekt") input').check()
             page.click('.modal button:has-text("Speichern")'); page.wait_for_timeout(300)
-            assert page.locator('h3:has-text("Aktueller Stand")').count() == 1 and page.locator('.item:has-text("Erstes Todo")').count() == 1  # im Projekt sichtbar
+            ptab(page, 'Inhalte'); assert page.locator('.item:has-text("Erstes Todo")').count() == 1  # im Projekt sichtbar
             page.click('.nav a[data-href="#/overview"]'); page.wait_for_selector('h1:has-text("Übersicht")')
             assert page.locator('.dropzone .item').count() == 0, 'geheime Todos nicht in der Übersicht'
             assert 'Alpha' not in page.locator('select[aria-label="Bereich"]').inner_text()
@@ -631,14 +642,14 @@ def main():
             page.wait_for_selector('.repo-grid button'); page.click('.repo-grid button'); page.wait_for_timeout(400)
             assert len([r for r in tables['items'].values() if str(r['title']).startswith('app: ')]) == 6, 'Todos doppelt'
             page.click('a:has-text("→ Alpha")'); page.wait_for_selector('h1:has-text("Alpha")')
-            info = page.locator('.repo-info')  # GitHub-Angaben: zu, erst nach Aufklappen sichtbar
+            ptab(page, 'Links'); info = page.locator('.repo-info')  # GitHub-Angaben: zu, erst nach Aufklappen sichtbar
             assert info.get_attribute('open') is None and not info.locator('a:has-text("2 offene PRs")').is_visible()
             info.locator('summary').click(); page.wait_for_timeout(200)
             t = info.inner_text(); assert all(x in t for x in ('.env.example', '· Python', 'privat', '2 offene PRs (1 Draft)', 'CI rot', 'Python', 'Letzter Push', 'Grundraster', 'pip/venv')) and info.locator('.grid-miss').count() == 6, t
             page.screenshot(path='/tmp/ph-repoinfo.png')
-            page.locator('.card-head button[aria-label="Bearbeiten"]').first.click(); page.wait_for_timeout(200); page.click('button:has-text("Abbrechen")'); page.wait_for_timeout(200)
+            page.click('button:text-is("+ Link")'); page.wait_for_timeout(200); page.click('button:text-is("Abbrechen")'); page.wait_for_timeout(200)
             assert page.locator('.repo-info').get_attribute('open') is not None, 'bleibt beim Neuzeichnen offen'
-            assert page.locator('.item:has-text("PR app#7") a:has-text("PR öffnen")').get_attribute('href') == 'https://github.com/o/app/pull/7'
+            ptab(page, 'Inhalte'); assert page.locator('.item:has-text("PR app#7") a:has-text("PR öffnen")').get_attribute('href') == 'https://github.com/o/app/pull/7'
             page.screenshot(path='/tmp/ph-prtodo.png')
             for k in [k for k, r in tables['items'].items() if str(r['title']).startswith('app: ')]: tables['items'][k] = {**tables['items'][k], 'deleted_at': '2099-01-01T00:00:00Z', 'updated_at': '2099-01-01T00:00:00Z', 'server_ts': ts()}
             # Hub: PR-Schalter blendet PR-Todos aus und merkt sich das
@@ -709,12 +720,13 @@ def main():
             assert [r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0]['links'] == [{'url': 'https://claude.ai/chat/abc', 'title': ''}]
             page.screenshot(path='/tmp/ph-claude2.png')
             # Links-Karte: Eingabe erst auf Knopfdruck, Entwurf übersteht das Neuzeichnen, danach wieder zu
-            add = page.locator('main button:text-is("+ Link")'); assert page.locator('main input[type=url]').count() == 0
+            ptab(page, 'Links'); add = page.locator('main button:text-is("+ Link")'); assert page.locator('main input[type=url]').count() == 0
             add.click(); page.wait_for_timeout(200); assert page.locator('main input[type=url]').evaluate('e => e === document.activeElement')
             page.fill('main input[type=url]', 'https://example.ch/doku'); page.fill('main input[aria-label="Link-Titel"]', 'Doku')
             page.click('main button:text-is("Hinzufügen")'); page.wait_for_selector('main a:text-is("Doku")')
             assert page.locator('main input[type=url]').count() == 0 and add.count() == 1
             add.click(); page.click('main button:text-is("Abbrechen")'); assert page.locator('main input[type=url]').count() == 0
+            ptab(page, 'Inhalte')
             # Todo-Bearbeitung: «Erledigt» ist ein normaler Button mittig in der Knopfzeile, schmal darüber
             page.locator('.item:has-text("Erstes Todo") .title').first.click(); page.wait_for_selector('.modal .btn-done')
             box = lambda sel: page.locator(sel).bounding_box()
@@ -733,8 +745,8 @@ def main():
             assert page.evaluate('window.__o[0]') == 'https://claude.ai/new?q=Repository%3A%20https%3A%2F%2Fgithub.com%2Fo%2Fapp%0A%0A'
             page.click('.modal button:has-text("In Claude Code öffnen")')
             assert page.evaluate('window.__o[1]') == 'https://claude.ai/code?repositories=o%2Fapp'
-            assert page.locator('main button:has-text("Repo in Claude öffnen")').count() == 1 and page.locator('main button:has-text("Repo in Claude Code öffnen")').count() == 1
-            page.keyboard.press('Escape'); set_alpha(is_secret=secret0, github_repo=al.get('github_repo'))
+            page.keyboard.press('Escape'); ptab(page, 'Links'); assert page.locator('main button:has-text("Repo in Claude öffnen")').count() == 1 and page.locator('main button:has-text("Repo in Claude Code öffnen")').count() == 1
+            set_alpha(is_secret=secret0, github_repo=al.get('github_repo'))
             # Handy: drei Erfassen-Buttons, Detailkarte vollständig sichtbar und ohne seitliches Scrollen
             mob = b.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, service_workers='block')
             mob.route(f'{SB}/**', handle)
@@ -782,7 +794,10 @@ def main():
             assert all(x in grid for x in ('Workflows', 'Deploy (GitHub Pages)', 'main geschützt (Ruleset mit PR-Pflicht)', 'Keine hohen Dependabot-Alerts')), grid
             assert m.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
             row.screenshot(path='/tmp/ph-gh-live.png'); row.locator('summary').tap()
-            m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.cat-toggle >> nth=1')
+            m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.tabs[aria-label="Projektbereiche"]')
+            bar = m.locator('.tabs[aria-label="Projektbereiche"]')
+            assert bar.evaluate('e => e.scrollWidth <= e.clientWidth'), 'alle fünf Tabs passen auf 320 px'
+            m.screenshot(path='/tmp/ph-project-mobile.png'); bar.locator('[role=tab]:has-text("Code")').tap(); m.wait_for_selector('.cat-toggle >> nth=1')
             assert m.locator('.snippet-toggle:visible').count() == 0, 'Kategorien anfangs zugeklappt'
             assert m.locator('.snippet pre:visible').count() == 0, 'am Handy anfangs zugeklappt'
             m.locator('input.snippet-all').tap(); m.wait_for_selector('.snippet pre >> nth=0')
