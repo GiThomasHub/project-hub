@@ -406,14 +406,18 @@ def main():
             page.locator('.show-row label:has-text("Code-Snippets") input').check(); page.wait_for_selector('.card.snippets')
             ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
             code = 'git switch main && git pull\n  supabase functions deploy github-sync'
-            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form input', 'Deploy'); page.fill('.snippet-form textarea', code + '\n\n')
+            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form input', 'Deploy'); page.fill('.snippet-form textarea.mono', code + '\n\n'); page.fill('.snippet-form textarea.snippet-note', 'Nach jedem Merge in supabase/functions/')
             page.click('.snippet-form button:has-text("Speichern")')
             try: page.wait_for_selector('.snippet pre', timeout=8000)
             except Exception:
                 print('DBG', page.evaluate("[...document.querySelectorAll('.snippets input, .snippets textarea')].map(e=>e.tagName+':'+JSON.stringify(e.value))"), page.evaluate("[...document.querySelectorAll('.toast')].map(e=>e.textContent)"), page.evaluate("document.querySelector('.snippets')?.innerText"), [r.get('snippets') for r in tables['projects'].values()], flush=True); raise
             page.click('button[aria-label="Kopieren: Deploy"]'); page.wait_for_selector('.toast:has-text("Kopiert")')
             assert page.evaluate('navigator.clipboard.readText()') == code
-            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form textarea', '<img src=x onerror=alert(1)>')
+            # Beschreibung steht über dem Kasten, im Kasten Beschriftung, Kopieren und Code; Erklärung hinter ⓘ
+            assert page.locator('.snippet-box .snippet-title').count() == 0 and page.locator('.snippet-lang').first.inner_text() == 'bash'
+            note = page.locator('.snippet-info'); info = page.locator('button[aria-label="Erklärung: Deploy"]')
+            assert not note.is_visible(); info.click(); assert note.is_visible() and info.get_attribute('aria-expanded') == 'true'
+            page.click('button:has-text("+ Snippet")'); page.fill('.snippet-form textarea.mono', '<img src=x onerror=alert(1)>')
             page.click('.snippet-form button:has-text("Speichern")')
             try: page.wait_for_selector('.snippet >> nth=1', timeout=8000)
             except Exception:
@@ -718,7 +722,8 @@ def main():
             import copy
             base = list(tables['projects'].values())[0]; pid = '00000000-0000-4000-8000-00000000f001'
             tables['projects'][pid] = {**copy.deepcopy(base), 'id': pid, 'name': 'Ein sehr langes Projekt mit Wort' + 'x' * 60, 'progress_note': 'Notiz ohne Umbruch ' + 'y' * 120 + ' und noch mehr Text danach', 'sort_key': 'zz',
-                                     'show_snippets': True, 'snippets': [{'id': 's1', 'title': 'Lang ' + 't' * 80, 'code': 'echo ' + 'q' * 200}]}
+                                     'show_snippets': True, 'snippets': [{'id': 's1', 'title': 'Edge Function nach dem Merge deployen', 'code': 'git switch main && git pull\nsupabase functions deploy github-sync', 'info': 'Nur nötig, wenn sich etwas unter supabase/functions/ geändert hat.'},
+                                                                    {'id': 's2', 'title': 'Lang ' + 't' * 80, 'code': 'echo ' + 'q' * 200}]}
             td = copy.deepcopy([r for r in tables['items'].values() if r['title'] == 'Erstes Todo'][0])
             tables['items']['00000000-0000-4000-8000-00000000f002'] = {**td, 'id': '00000000-0000-4000-8000-00000000f002', 'project_id': pid, 'title': 'Lang ' + 'z' * 90, 'done': False}
             # Laufende Angaben: Workflows, Alerts, Schutz von main, Branches
@@ -754,9 +759,9 @@ def main():
             row.screenshot(path='/tmp/ph-gh-live.png'); row.locator('summary').tap()
             m.goto(f'http://localhost:8765/index.html#/project/{pid}'); m.wait_for_selector('.snippet pre')
             m.wait_for_timeout(1500); assert m.evaluate('window.innerWidth') == 320, ('Projektseite ist breiter als das Handy', m.evaluate('window.innerWidth'))
-            bb = m.locator('button[aria-label^="Kopieren:"]').bounding_box(); assert bb['x'] + bb['width'] <= 320, ('Kopieren nicht sichtbar', bb)
-            m.wait_for_timeout(2000); m.locator('.card.snippets').scroll_into_view_if_needed(); m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-mobile.png')
-            m.locator('button:has-text("+ Snippet")').tap(); m.wait_for_selector('.snippet-form textarea'); m.wait_for_timeout(300)
+            bb = m.locator('button[aria-label^="Kopieren:"]').first.bounding_box(); assert bb['x'] + bb['width'] <= 320, ('Kopieren nicht sichtbar', bb)
+            m.wait_for_timeout(2000); m.locator('button[aria-label^="Erklärung:"]').tap(); m.locator('.card.snippets').scroll_into_view_if_needed(); m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-mobile.png')
+            m.locator('button:has-text("+ Snippet")').tap(); m.wait_for_selector('.snippet-form textarea.mono'); m.wait_for_timeout(300)
             assert m.evaluate('window.innerWidth') == 320, 'Formular passt aufs Handy'
             m.locator('.card.snippets').screenshot(path='/tmp/ph-snippets-form.png'); m.locator('.snippet-form button:has-text("Abbrechen")').tap()
             m.goto('http://localhost:8765/index.html#/overview'); m.wait_for_selector('.fab')
